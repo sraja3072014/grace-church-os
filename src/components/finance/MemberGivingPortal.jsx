@@ -3,6 +3,7 @@ import { Heart, Printer, Receipt, ShieldCheck, Wallet } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { getSupabase } from '../../utils/supabaseClient';
 import { getVaultData, setVaultData } from '../../utils/vaultStore';
+import { useTranslation } from '../../context/LanguageContext';
 
 const GIVING_CATEGORIES = [
   { value: 'TITHE', label: 'Tithe' },
@@ -39,11 +40,11 @@ function receiptIdentity(record) {
 }
 
 export default function MemberGivingPortal({ currentUser }) {
+  const { t, currencySymbol, formatCurrency } = useTranslation();
   const [activeTab, setActiveTab] = useState('give');
   const [givingRecords, setGivingRecords] = useState([]);
   const [verifiedChurchVpa, setVerifiedChurchVpa] = useState('');
   const [churchName, setChurchName] = useState('Grace Church');
-  const [currencySymbol, setCurrencySymbol] = useState('₹');
   const [selectedReceipt, setSelectedReceipt] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [notice, setNotice] = useState('');
@@ -72,13 +73,6 @@ export default function MemberGivingPortal({ currentUser }) {
     )));
     setChurchName(church?.churchName || church?.name || 'Grace Church');
     setVerifiedChurchVpa(findVerifiedChurchVpa(church, accounts));
-
-    try {
-      const locale = JSON.parse(localStorage.getItem('graceos_locale_config') || '{}');
-      setCurrencySymbol(locale.currencySymbol || '₹');
-    } catch (error) {
-      console.warn('[MemberGivingPortal] Could not read currency settings:', error);
-    }
   };
 
   useEffect(() => {

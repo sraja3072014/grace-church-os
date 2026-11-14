@@ -32,6 +32,7 @@ import { resolveAmbientTokens, applyAmbientTokens, getCurrentTimePhase } from '.
 import { isPersonalGivingRole } from './config/navigationConfig';
 import { getSupabase } from './utils/supabaseClient';
 import { buildAuthSession, persistAuthSession, sanitizeStaffVault } from './utils/authSession';
+import { LanguageProvider } from './context/LanguageContext';
 
 const DEFAULT_STYLE_WALLPAPERS = {
   glassmorphism: '',
@@ -40,7 +41,7 @@ const DEFAULT_STYLE_WALLPAPERS = {
   minimal_flat: ''
 };
 
-export default function App() {
+function AppRoot() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [settingsInitialSubTab, setSettingsInitialSubTab] = useState('main_church');
   const [memberRegistrationRequest, setMemberRegistrationRequest] = useState(false);
@@ -521,5 +522,13 @@ export default function App() {
       <QuickWidgetBar />
       <PWAInstallPrompt />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <LanguageProvider>
+      <AppRoot />
+    </LanguageProvider>
   );
 }

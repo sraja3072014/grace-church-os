@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
-import { ArrowRight, Church, Phone, AlertCircle } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { ArrowRight, Church, Phone, AlertCircle, X } from 'lucide-react';
 import { soundFX } from '../../utils/audioEngine';
 
 export default function UnifiedLoginModal({ onLoginSuccess }) {
   const [phoneNumber, setPhoneNumber] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const dialogRef = useRef(null);
 
   const handleLogin = (e) => {
     e.preventDefault();
@@ -21,10 +22,38 @@ export default function UnifiedLoginModal({ onLoginSuccess }) {
     soundFX?.playFailureChime?.();
   };
 
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && typeof dialog.showModal === 'function') {
+      dialog.showModal();
+    }
+  }, []);
+
+  const handleClose = () => {
+    const dialog = dialogRef.current;
+    if (dialog && typeof dialog.close === 'function') {
+      dialog.close();
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xl flex items-center justify-center p-4 select-none">
-      <div className="w-full max-w-md p-6 rounded-3xl bg-slate-900 border border-white/10 shadow-2xl space-y-6">
-        
+    <dialog
+      ref={dialogRef}
+      className="z-50 bg-slate-950/80 backdrop-blur-xl flex items-center justify-center p-4 select-none border-none rounded-2xl p-0"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) handleClose();
+      }}
+    >
+      <div className="w-full max-w-md p-6 rounded-3xl bg-slate-900 border border-white/10 shadow-2xl space-y-6" onClick={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          onClick={handleClose}
+          className="absolute right-3 top-3 text-slate-400 hover:text-white transition"
+          aria-label="Close authentication dialog"
+        >
+          <X size={18} />
+        </button>
+
         <div className="text-center space-y-2">
           <div className="w-12 h-12 rounded-2xl bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 flex items-center justify-center mx-auto">
             <Church size={24} />
@@ -35,23 +64,28 @@ export default function UnifiedLoginModal({ onLoginSuccess }) {
 
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
-            <label className="text-xs font-semibold text-slate-300 block mb-1">Registered Mobile Number</label>
+            <label htmlFor="unified-phone" className="text-xs font-semibold text-slate-300 block mb-1">Registered Mobile Number</label>
             <div className="relative">
               <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" size={16} />
               <input 
+                id="unified-phone"
                 type="tel"
+                autoComplete="tel"
+                spellCheck={false}
+                autoCapitalize="none"
+                autoCorrect="off"
                 required
                 placeholder="e.g. 9840123456"
                 value={phoneNumber}
                 onChange={(e) => setPhoneNumber(e.target.value)}
-                className="w-full bg-slate-950 border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-cyan-400"
+                className="w-full bg-slate-950 border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white font-mono focus:border-cyan-400"
               />
             </div>
           </div>
 
           {errorMsg && (
-            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs flex items-center gap-2">
-              <AlertCircle size={14} />
+            <div role="alert" className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs flex items-center gap-2">
+              <AlertCircle size={14} aria-hidden="true" />
               <span>{errorMsg}</span>
             </div>
           )}
@@ -71,6 +105,6 @@ export default function UnifiedLoginModal({ onLoginSuccess }) {
         </div>
 
       </div>
-    </div>
+    </dialog>
   );
 }

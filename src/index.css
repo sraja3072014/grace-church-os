@@ -25,6 +25,85 @@
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     overflow-x: hidden;
   }
+
+  /* =========================================================
+     1.3 High-Contrast :focus-visible outlines (WCAG 2.4.11)
+     ========================================================= */
+  :focus-visible {
+    outline: 2px solid #06b6d4;
+    outline-offset: 2px;
+  }
+
+  /* Native dialog backdrop (replaces fixed inset-0 overlays) */
+  dialog::backdrop {
+    background: rgba(2, 6, 12, 0.75);
+    backdrop-filter: blur(8px);
+  }
+
+  /* =========================================================
+     2.2 iOS auto-zoom guard: force >=16px font on form controls
+     2.2 Touch targets: minimum 44x44px interactive area
+     ========================================================= */
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea,
+  button {
+    font-size: max(1rem, 1em);
+    min-height: 44px;
+  }
+
+  /* =========================================================
+     2.1 prefers-reduced-motion guard (WCAG 2.3.3)
+     ========================================================= */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+  /* =========================================================
+     3.3 Rendering optimization: content-visibility + container queries
+     ========================================================= */
+  section,
+  article,
+  main,
+  .win11-card,
+  .crystal-card,
+  .glass-panel {
+    content-visibility: auto;
+    contain-intrinsic-size: 1px 400px;
+  }
+
+  .win11-card,
+  .crystal-card,
+  .glass-panel {
+    container-type: inline-size;
+    container-name: card;
+  }
+
+  @container card (min-width: 420px) {
+    .win11-card,
+    .crystal-card,
+    .glass-panel {
+      --theme-card-radius: 1.75rem;
+    }
+  }
+
+  /* =========================================================
+     3.3 Typography: balanced text wrapping for headings
+     ========================================================= */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5 {
+    text-wrap: balance;
+  }
 }
 
 /* =========================================================
@@ -357,3 +436,21 @@
     opacity: 0.72;
   }
 }
+
+/* =========================================================
+   Global RTL & Arabic Font Rendering Architecture
+   ========================================================= */
+[dir="rtl"] {
+  direction: rtl;
+  text-align: right;
+  font-family: 'Segoe UI', Tahoma, 'Noto Sans Arabic', 'Inter', -apple-system, sans-serif;
+}
+
+[dir="rtl"] .stat-number,
+[dir="rtl"] input[type="number"],
+[dir="rtl"] .font-mono {
+  direction: ltr;
+  display: inline-block;
+  unicode-bidi: embed;
+}
+

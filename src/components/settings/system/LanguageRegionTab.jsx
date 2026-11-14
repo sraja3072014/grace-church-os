@@ -1,142 +1,94 @@
 // src/components/settings/system/LanguageRegionTab.jsx
 import React, { useState } from 'react';
-import { Globe, Save, CheckCircle2, Languages, RefreshCw } from 'lucide-react';
+import { Globe, Save, CheckCircle2, Languages, RefreshCw, Compass, ArrowRightLeft, DollarSign, Calendar } from 'lucide-react';
 import { soundFX } from '../../../utils/audioEngine';
+import { COUNTRIES, SUPPORTED_LANGUAGES, getCountryConfig, getLanguagesForCountry, isRTL } from '../../../i18n/localeConfig';
+import { useTranslation } from '../../../context/LanguageContext';
 
 export default function LanguageRegionTab({ onTriggerSuccess }) {
-  const [internalToast, setInternalToast] = useState('');
+  const {
+    t,
+    country: currentCountryCode,
+    language: currentLanguageCode,
+    countryConfig,
+    dir,
+    setCountry,
+    setLanguage,
+    formatCurrency,
+    formatDate
+  } = useTranslation();
 
-  // அனைத்து நாடுகள் மற்றும் அவைகளின் மொழிகள்
-  const globalCountries = [
-    { country: 'India', flag: '🇮🇳', code: 'IN', timeZone: 'Asia/Kolkata (IST +5:30)', currency: 'INR (₹)', currencySymbol: '₹', dateFormat: 'DD/MM/YYYY', languages: [{ code: 'ta', label: 'தமிழ் (Tamil)' }, { code: 'en', label: 'English (India)' }, { code: 'hi', label: 'हिन्दी (Hindi)' }, { code: 'te', label: 'తెలుగు (Telugu)' }, { code: 'ml', label: 'മലയാളം (Malayalam)' }, { code: 'kn', label: 'ಕನ್ನಡ (Kannada)' }] },
-    { country: 'United States', flag: '🇺🇸', code: 'US', timeZone: 'America/New_York (EST -5:00)', currency: 'USD ($)', currencySymbol: '$', dateFormat: 'MM/DD/YYYY', languages: [{ code: 'en', label: 'English (US)' }, { code: 'es', label: 'Español (Spanish)' }] },
-    { country: 'United Kingdom', flag: '🇬🇧', code: 'GB', timeZone: 'Europe/London (GMT/BST)', currency: 'GBP (£)', currencySymbol: '£', dateFormat: 'DD/MM/YYYY', languages: [{ code: 'en', label: 'English (UK)' }] },
-    { country: 'United Arab Emirates', flag: '🇦🇪', code: 'AE', timeZone: 'Asia/Dubai (GST +4:00)', currency: 'AED (د.إ)', currencySymbol: 'AED', dateFormat: 'DD/MM/YYYY', languages: [{ code: 'ar', label: 'العربية (Arabic)' }, { code: 'en', label: 'English' }, { code: 'ta', label: 'தமிழ் (Tamil)' }, { code: 'ml', label: 'മലയാളം (Malayalam)' }, { code: 'hi', label: 'हिन्दी (Hindi)' }] },
-    { country: 'Germany', flag: '🇩🇪', code: 'DE', timeZone: 'Europe/Berlin (CET +1:00)', currency: 'EUR (€)', currencySymbol: '€', dateFormat: 'DD.MM.YYYY', languages: [{ code: 'de', label: 'Deutsch (German)' }, { code: 'en', label: 'English' }] },
-    { country: 'France', flag: '🇫🇷', code: 'FR', timeZone: 'Europe/Paris (CET +1:00)', currency: 'EUR (€)', currencySymbol: '€', dateFormat: 'DD/MM/YYYY', languages: [{ code: 'fr', label: 'Français (French)' }, { code: 'en', label: 'English' }] },
-    { country: 'Singapore', flag: '🇸🇬', code: 'SG', timeZone: 'Asia/Singapore (SGT +8:00)', currency: 'SGD (S$)', currencySymbol: 'S$', dateFormat: 'DD/MM/YYYY', languages: [{ code: 'en', label: 'English' }, { code: 'ta', label: 'தமிழ் (Tamil)' }] },
-    { country: 'Malaysia', flag: '🇲🇾', code: 'MY', timeZone: 'Asia/Kuala_Lumpur (MYT +8:00)', currency: 'MYR (RM)', currencySymbol: 'RM', dateFormat: 'DD/MM/YYYY', languages: [{ code: 'en', label: 'English' }, { code: 'ta', label: 'தமிழ் (Tamil)' }] },
-    { country: 'Sri Lanka', flag: '🇱🇰', code: 'LK', timeZone: 'Asia/Colombo (SLST +5:30)', currency: 'LKR (Rs)', currencySymbol: 'Rs', dateFormat: 'DD/MM/YYYY', languages: [{ code: 'ta', label: 'தமிழ் (Tamil)' }, { code: 'en', label: 'English' }] }
-  ];
+  const [internalToast, showInternalToast] = useState('');
+  const [selectedCountryCode, setSelectedCountryCode] = useState(currentCountryCode || 'IN');
+  const [selectedLanguageCode, setSelectedLanguageCode] = useState(currentLanguageCode || 'en');
 
-  // லோக்கல் ஸ்டோரேஜில் இருந்து தற்போதைய அமைப்புகளை எடுத்தல்
-  const [advancedConfig, setAdvancedConfig] = useState(() => {
-    const defaults = {
-      country: 'India',
-      language: 'ta',
-      timeZone: 'Asia/Kolkata (IST +5:30)',
-      currencyCode: 'INR (₹)',
-      currencySymbol: '₹',
-      dateFormat: 'DD/MM/YYYY'
-    };
-
-    try {
-      const savedLocale = localStorage.getItem('graceos_locale_config');
-      const savedAdv = localStorage.getItem('app_advanced_config');
-      const merged = { ...defaults };
-
-      if (savedLocale) {
-        const p = JSON.parse(savedLocale);
-        if (p.language) merged.language = p.language;
-        if (p.currencySymbol) merged.currencySymbol = p.currencySymbol;
-        if (p.dateFormat) merged.dateFormat = p.dateFormat;
-      }
-      if (savedAdv) {
-        const pAdv = JSON.parse(savedAdv);
-        Object.assign(merged, pAdv);
-        if (pAdv.defaultLanguage) merged.language = pAdv.defaultLanguage;
-      }
-      return merged;
-    } catch {
-      return defaults;
-    }
-  });
+  const selectedCountryMeta = getCountryConfig(selectedCountryCode);
+  const availableLanguages = getLanguagesForCountry(selectedCountryCode);
+  const selectedIsRTL = isRTL(selectedLanguageCode);
 
   const showToast = (msg) => {
-    setInternalToast(msg);
+    showInternalToast(msg);
     if (typeof onTriggerSuccess === 'function') onTriggerSuccess(msg);
-    setTimeout(() => setInternalToast(''), 3000);
+    setTimeout(() => showInternalToast(''), 3500);
   };
 
-  const handleCountrySelect = (cName) => {
-    const meta = globalCountries.find(c => c.country === cName) || globalCountries[0];
-    if (meta) {
-      const newLang = meta.languages?.[0]?.code || 'en';
-      setAdvancedConfig(prev => ({
-        ...prev,
-        country: meta.country,
-        language: newLang,
-        timeZone: meta.timeZone,
-        currencyCode: meta.currency,
-        currencySymbol: meta.currencySymbol,
-        dateFormat: meta.dateFormat
-      }));
-      soundFX?.playClickPop?.();
-      showToast(`Selected ${meta.flag} ${meta.country}. Click "Apply Language & Reload" to update.`);
+  const handleCountrySelect = (cCode) => {
+    setSelectedCountryCode(cCode);
+    const targetMeta = getCountryConfig(cCode);
+    const validLangs = targetMeta.languages || [];
+    let nextLang = selectedLanguageCode;
+    if (!validLangs.includes(nextLang)) {
+      nextLang = targetMeta.defaultLanguage || validLangs[0] || 'en';
+      setSelectedLanguageCode(nextLang);
     }
+    soundFX?.playClickPop?.();
+    showToast(`Selected ${targetMeta.flag} ${targetMeta.country}. Click "Apply Language & Reload" to commit changes.`);
   };
 
-  const handleLanguageChange = (langCode) => {
-    setAdvancedConfig(prev => ({
-      ...prev,
-      language: langCode
-    }));
+  const handleLanguageChange = (lCode) => {
+    setSelectedLanguageCode(lCode);
     soundFX?.playClickPop?.();
   };
 
   const handleSaveAndApply = () => {
     soundFX?.playSuccessChime?.();
 
-    // 1. அனைத்து லோக்கல் ஸ்டோரேஜ் சாவிகளையும் ஒரே சீராகப் புதுப்பித்தல்
-    const advToSave = {
-      ...advancedConfig,
-      defaultLanguage: advancedConfig.language
-    };
-    localStorage.setItem('app_advanced_config', JSON.stringify(advToSave));
+    // Commit to LanguageContext and LocalStorage
+    setCountry(selectedCountryCode);
+    setLanguage(selectedLanguageCode);
 
-    const coreLocale = {
-      language: advancedConfig.language,
-      currencySymbol: advancedConfig.currencySymbol,
-      currencyCode: advancedConfig.currencyCode,
-      dateFormat: advancedConfig.dateFormat
-    };
-    localStorage.setItem('graceos_locale_config', JSON.stringify(coreLocale));
+    showToast(`✓ ${t('settings.selectedInfo', {
+      lang: SUPPORTED_LANGUAGES[selectedLanguageCode]?.nativeName || selectedLanguageCode,
+      currency: selectedCountryMeta.currency,
+      dir: selectedIsRTL ? 'RTL' : 'LTR'
+    })}`);
 
-    // 2. Custom Events பிராட்காஸ்ட் செய்தல்
-    window.dispatchEvent(new Event('storage'));
-    window.dispatchEvent(new CustomEvent('graceos_locale_updated', { detail: coreLocale }));
-
-    showToast('✓ மொழி வெற்றிகரமாக மாற்றப்பட்டது! திரையைப் புதுப்பிக்கிறது...');
-
-    // 3. முழு திரையையும் புதிய மொழியுடன் உடனே ரீலோட் செய்தல்
+    // Optional quick reload for full DOM synchronization
     setTimeout(() => {
       window.location.reload();
-    }, 600);
+    }, 500);
   };
-
-  const currentCountryObj = globalCountries.find(c => c.country === advancedConfig.country) || globalCountries[0];
-  const availableLanguages = currentCountryObj?.languages || [{ code: 'ta', label: 'தமிழ் (Tamil)' }, { code: 'en', label: 'English' }];
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200 pb-10 text-slate-200 relative z-10">
-      
       {internalToast && (
         <div className="fixed top-5 right-5 z-50 bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs px-4 py-2.5 rounded-xl flex items-center gap-2 backdrop-blur-md shadow-2xl animate-in fade-in">
-          <CheckCircle2 size={15} />
+          <CheckCircle2 size={16} />
           <span className="font-semibold">{internalToast}</span>
         </div>
       )}
 
       <div className="win11-card rounded-3xl p-6 sm:p-8 space-y-6 border border-white/10">
         
+        {/* Header Strip */}
         <div className="border-b border-white/10 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h3 className="text-base font-bold text-white flex items-center gap-2">
               <Globe className="text-cyan-400" size={20} />
-              Global Language, Regional Locale &amp; Currency Engine
+              {t('settings.languageLocale')}
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              Select your territory language (தமிழ், മലയാളം, తెలుగు, हिन्दी, English, Español, etc.)
+              {t('settings.subtitle')}
             </p>
           </div>
 
@@ -146,10 +98,11 @@ export default function LanguageRegionTab({ onTriggerSuccess }) {
             className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-cyan-500/25 cursor-pointer transition shrink-0 active:scale-95"
           >
             <RefreshCw size={15} />
-            <span>Apply Language &amp; Reload</span>
+            <span>{t('settings.applyAndReload')}</span>
           </button>
         </div>
 
+        {/* Configuration Selectors */}
         <div className="space-y-4">
           <h4 className="text-xs font-bold text-cyan-400 uppercase tracking-wider flex items-center gap-2">
             <Languages size={15} />
@@ -160,52 +113,62 @@ export default function LanguageRegionTab({ onTriggerSuccess }) {
             
             {/* Country Selector */}
             <div>
-              <label className="text-xs font-medium text-slate-300 block mb-1">Target Country / Territory *</label>
+              <label className="text-xs font-medium text-slate-300 block mb-1">
+                {t('settings.targetCountry')} *
+              </label>
               <select
-                value={advancedConfig.country || 'India'}
+                value={selectedCountryCode}
                 onChange={(e) => handleCountrySelect(e.target.value)}
                 className="w-full bg-slate-900 border border-white/10 rounded-2xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-cyan-400 cursor-pointer font-bold"
               >
-                {globalCountries.map((c) => (
-                  <option key={c.country} value={c.country}>
+                {COUNTRIES.map((c) => (
+                  <option key={c.code} value={c.code}>
                     {c.flag} {c.country} ({c.currency})
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* Language Selector (Working for all languages) */}
+            {/* Language Selector */}
             <div>
-              <label className="text-xs font-medium text-slate-300 block mb-1">Regional Language Selection (மொழி) *</label>
+              <label className="text-xs font-medium text-slate-300 block mb-1">
+                {t('settings.targetLanguage')} *
+              </label>
               <select
-                value={advancedConfig.language || 'ta'}
+                value={selectedLanguageCode}
                 onChange={(e) => handleLanguageChange(e.target.value)}
                 className="w-full bg-slate-900 border border-cyan-500/50 rounded-2xl px-4 py-2.5 text-xs text-amber-300 font-bold focus:outline-none focus:border-cyan-400 cursor-pointer"
               >
                 {availableLanguages.map((lang) => (
-                  <option key={lang.code} value={lang.code}>{lang.label}</option>
+                  <option key={lang.code} value={lang.code}>
+                    {lang.nativeName} ({lang.name}) {lang.dir === 'rtl' ? '• RTL' : ''}
+                  </option>
                 ))}
               </select>
             </div>
 
             {/* Timezone */}
             <div>
-              <label className="text-xs font-medium text-slate-300 block mb-1">Synchronized Timezone</label>
+              <label className="text-xs font-medium text-slate-300 block mb-1">
+                {t('settings.timezone')}
+              </label>
               <input
                 type="text"
                 readOnly
-                value={advancedConfig.timeZone || 'Asia/Kolkata (IST +5:30)'}
+                value={selectedCountryMeta.timeZone}
                 className="w-full bg-slate-950/80 border border-white/10 rounded-2xl px-4 py-2.5 text-xs text-cyan-300 font-mono focus:outline-none cursor-default"
               />
             </div>
 
-            {/* Currency */}
+            {/* Currency Standard */}
             <div>
-              <label className="text-xs font-medium text-slate-300 block mb-1">Currency Standard</label>
+              <label className="text-xs font-medium text-slate-300 block mb-1">
+                {t('settings.currencyStandard')}
+              </label>
               <input
                 type="text"
                 readOnly
-                value={`${advancedConfig.currencyCode} [${advancedConfig.currencySymbol}]`}
+                value={`${selectedCountryMeta.currencyDisplay} [${selectedCountryMeta.currencySymbol}]`}
                 className="w-full bg-slate-950/80 border border-white/10 rounded-2xl px-4 py-2.5 text-xs text-emerald-300 font-mono font-bold focus:outline-none cursor-default"
               />
             </div>
@@ -213,24 +176,77 @@ export default function LanguageRegionTab({ onTriggerSuccess }) {
           </div>
         </div>
 
+        {/* Live Preview Card */}
+        <div className="bg-slate-900/60 border border-white/10 rounded-2xl p-4.5 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+              <Compass size={14} className="text-cyan-400" />
+              Live Regional Locale Preview
+            </span>
+            <div className="flex items-center gap-2">
+              <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase border ${
+                selectedIsRTL
+                  ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
+                  : 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+              }`}>
+                {selectedIsRTL ? 'RTL Layout' : 'LTR Layout'}
+              </span>
+              <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                {selectedCountryMeta.currency}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+            <div className="bg-slate-950/70 border border-white/5 rounded-xl p-3">
+              <div className="text-[11px] text-slate-400 mb-1 flex items-center gap-1">
+                <DollarSign size={12} className="text-emerald-400" />
+                <span>Currency Formatting</span>
+              </div>
+              <div className="text-sm font-bold font-mono text-emerald-300">
+                {formatCurrency(125000, selectedCountryMeta.currency)}
+              </div>
+            </div>
+
+            <div className="bg-slate-950/70 border border-white/5 rounded-xl p-3">
+              <div className="text-[11px] text-slate-400 mb-1 flex items-center gap-1">
+                <Calendar size={12} className="text-cyan-400" />
+                <span>{t('settings.dateFormat')}</span>
+              </div>
+              <div className="text-sm font-bold font-mono text-cyan-300">
+                {formatDate(new Date(), selectedCountryMeta.dateFormat)}
+              </div>
+            </div>
+
+            <div className="bg-slate-950/70 border border-white/5 rounded-xl p-3">
+              <div className="text-[11px] text-slate-400 mb-1 flex items-center gap-1">
+                <ArrowRightLeft size={12} className="text-amber-400" />
+                <span>{t('settings.textDirection')}</span>
+              </div>
+              <div className="text-sm font-bold text-amber-300">
+                {selectedIsRTL ? 'Right-to-Left (RTL)' : 'Left-to-Right (LTR)'}
+              </div>
+            </div>
+          </div>
+        </div>
+
         {/* Footer Bar */}
-        <div className="flex items-center justify-between pt-4 border-t border-white/10">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-white/10">
           <span className="text-[11px] text-slate-400">
-            Selected Language Code: <strong className="text-amber-300 uppercase">{advancedConfig.language}</strong> • Currency: <strong className="text-emerald-300 font-mono">{advancedConfig.currencySymbol}</strong>
+            Selected Language: <strong className="text-amber-300 uppercase">{selectedLanguageCode}</strong> • Currency: <strong className="text-emerald-300 font-mono">{selectedCountryMeta.currencySymbol}</strong> • Direction: <strong className="text-cyan-300 uppercase">{selectedIsRTL ? 'RTL' : 'LTR'}</strong>
           </span>
 
           <button
             type="button"
             onClick={handleSaveAndApply}
-            className="flex items-center gap-2 px-6 py-2.5 bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white text-xs font-bold rounded-2xl shadow-lg shadow-cyan-500/25 cursor-pointer transition active:scale-95"
+            className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-2.5 bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white text-xs font-bold rounded-2xl shadow-lg shadow-cyan-500/25 cursor-pointer transition active:scale-95"
           >
             <RefreshCw size={15} />
-            <span>Apply Language &amp; Reload UI</span>
+            <span>{t('settings.applyAndReload')}</span>
           </button>
         </div>
 
       </div>
-
     </div>
   );
 }

@@ -6,28 +6,30 @@ import {
   CalendarDays, Radio, BookOpen, Settings, Search, Sparkles, X
 } from 'lucide-react';
 import { isPersonalGivingRole } from '../../config/navigationConfig';
+import { useTranslation } from '../../context/LanguageContext';
 
 export default function TaskbarDock({ activeTab, setActiveTab, session }) {
+  const { t } = useTranslation();
   const [startOpen, setStartOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   const allModules = [
-    { id: 'dashboard', label: 'Dashboard', desc: 'Realtime Church Overview', icon: LayoutDashboard, pinned: true },
-    { id: 'attendance', label: 'Attendance', desc: 'Service Check-in & QR Desk', icon: CheckSquare, pinned: true },
-    { id: 'members', label: 'Members Registry', desc: 'Family & Soul Directory', icon: Users, pinned: true },
+    { id: 'dashboard', label: t('nav.dashboard'), desc: 'Realtime Church Overview', icon: LayoutDashboard, pinned: true },
+    { id: 'attendance', label: t('nav.attendance'), desc: 'Service Check-in & QR Desk', icon: CheckSquare, pinned: true },
+    { id: 'members', label: t('nav.members'), desc: 'Family & Soul Directory', icon: Users, pinned: true },
     {
       id: 'finance',
-      label: isPersonalGivingRole(session?.role) ? 'My Giving' : 'Finance & 80G',
+      label: isPersonalGivingRole(session?.role) ? t('nav.myGiving') : t('nav.finance'),
       desc: isPersonalGivingRole(session?.role) ? 'Personal contributions & receipts' : 'Tithe Counter & Tax Receipts',
       icon: Receipt,
       pinned: true
     },
-    { id: 'broadcast', label: 'Broadcast Hub', desc: 'Broadcasts & Group Circles', icon: MessageSquare, pinned: true },
-    { id: 'prayer', label: 'Prayer Wall', desc: 'Intercession & Healing Requests', icon: HeartHandshake, pinned: true },
-    { id: 'events', label: 'Events Hub', desc: 'Service Schedules & Meetings', icon: CalendarDays, pinned: true },
-    { id: 'livestream', label: 'Live Desk', desc: 'Stage Flow & Countdown Timers', icon: Radio, pinned: true },
-    { id: 'reports', label: 'Reports & Audits', desc: 'Analytics & Financial Statements', icon: BarChart3, pinned: true },
-    { id: 'settings', label: 'Settings Studio', desc: 'Theme, Language & System Setup', icon: Settings, pinned: true },
+    { id: 'broadcast', label: t('nav.broadcast'), desc: 'Broadcasts & Group Circles', icon: MessageSquare, pinned: true },
+    { id: 'prayer', label: t('nav.prayer'), desc: 'Intercession & Healing Requests', icon: HeartHandshake, pinned: true },
+    { id: 'events', label: t('nav.events'), desc: 'Service Schedules & Meetings', icon: CalendarDays, pinned: true },
+    { id: 'livestream', label: t('nav.livestream'), desc: 'Stage Flow & Countdown Timers', icon: Radio, pinned: true },
+    { id: 'reports', label: t('nav.reports'), desc: 'Analytics & Financial Statements', icon: BarChart3, pinned: true },
+    { id: 'settings', label: t('nav.settings'), desc: 'Theme, Language & System Setup', icon: Settings, pinned: true },
   ];
 
   const pinnedApps = allModules.filter((app) => app.pinned);

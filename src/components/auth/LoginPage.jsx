@@ -306,14 +306,14 @@ const detectIdentifierType = (input) => {
 
         {/* Notifications */}
         {errorMsg && (
-          <div className="p-3 mb-4 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
-            <AlertCircle size={15} className="shrink-0" />
+          <div role="alert" className="p-3 mb-4 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+            <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
             <span>{errorMsg}</span>
           </div>
         )}
         {successMsg && (
-          <div className="p-3 mb-4 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2">
-            <ShieldCheck size={15} className="shrink-0" />
+          <div role="status" aria-live="polite" className="p-3 mb-4 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2">
+            <ShieldCheck size={15} className="shrink-0" aria-hidden="true" />
             <span>{successMsg}</span>
           </div>
         )}
@@ -322,33 +322,39 @@ const detectIdentifierType = (input) => {
         {mode === 'login' && (
         <form onSubmit={handleLogin} noValidate className="space-y-4 text-xs">
         <div>
-        <label className="text-[11px] font-semibold text-slate-300 block mb-1.5">
+        <label htmlFor="login-identifier" className="text-[11px] font-semibold text-slate-300 block mb-1.5">
         Username / Email / Phone
         </label>
         <div className="relative">
         <input
+          id="login-identifier"
           type="text"
           autoComplete="username"
+          spellCheck={false}
+          autoCapitalize="none"
+          autoCorrect="off"
           required
           placeholder="Username, you@example.com, or phone number"
           value={loginForm.identifier}
           onChange={(e) => setLoginForm({ ...loginForm, identifier: e.target.value })}
-          className="w-full bg-slate-950 border border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-white placeholder:text-slate-600 focus:outline-none focus:border-cyan-400"
+          className="w-full bg-slate-950 border border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-white placeholder:text-slate-600 focus:border-cyan-400"
         />
         <User size={15} className="absolute left-3 top-3 text-slate-500" />
       </div>
        </div>
        
             <div>
-              <label className="text-[11px] font-semibold text-slate-300 block mb-1.5">Password</label>
+              <label htmlFor="login-password-page" className="text-[11px] font-semibold text-slate-300 block mb-1.5">Password</label>
               <div className="relative">
                 <input
+                  id="login-password-page"
                   type="password"
+                  autoComplete="current-password"
                   required
                   placeholder="••••••••"
                   value={loginForm.password}
                   onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
-                  className="w-full bg-slate-950 border border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-white placeholder:text-slate-600 focus:outline-none focus:border-cyan-400"
+                  className="w-full bg-slate-950 border border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-white placeholder:text-slate-600 focus:border-cyan-400"
                 />
                 <Lock size={15} className="absolute left-3 top-3 text-slate-500" />
               </div>
@@ -383,15 +389,17 @@ const detectIdentifierType = (input) => {
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="text-[11px] font-semibold text-slate-300 block mb-1">Email address *</label>
+                <label htmlFor="signup-email" className="text-[11px] font-semibold text-slate-300 block mb-1">Email address *</label>
                 <input
+                  id="signup-email"
                   type="email"
                   autoComplete="email"
+                  spellCheck={false}
                   required
                   placeholder="you@example.com"
                   value={signUpForm.email}
                   onChange={(e) => setSignUpForm({ ...signUpForm, email: e.target.value })}
-                  className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-400"
+                  className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-white focus:border-cyan-400"
                 />
               </div>
               <div>
@@ -412,25 +420,29 @@ const detectIdentifierType = (input) => {
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="text-[11px] font-semibold text-slate-300 block mb-1">Mobile Number *</label>
+                <label htmlFor="signup-phone" className="text-[11px] font-semibold text-slate-300 block mb-1">Mobile Number *</label>
                 <input
+                  id="signup-phone"
                   type="tel"
+                  autoComplete="tel"
                   required
                   placeholder="+91 98400..."
                   value={signUpForm.phone}
                   onChange={(e) => setSignUpForm({ ...signUpForm, phone: e.target.value })}
-                  className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-cyan-400"
+                  className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-white font-mono focus:border-cyan-400"
                 />
               </div>
               <div>
-                <label className="text-[11px] font-semibold text-slate-300 block mb-1">Password *</label>
+                <label htmlFor="signup-password" className="text-[11px] font-semibold text-slate-300 block mb-1">Password *</label>
                 <input
+                  id="signup-password"
                   type="password"
+                  autoComplete="new-password"
                   required
                   placeholder="Password"
                   value={signUpForm.password}
                   onChange={(e) => setSignUpForm({ ...signUpForm, password: e.target.value })}
-                  className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-400"
+                  className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-white focus:border-cyan-400"
                 />
               </div>
             </div>

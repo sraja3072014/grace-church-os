@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   FileSpreadsheet, Upload, Download, CheckCircle2, 
   AlertCircle, X, FileText, Database, ShieldAlert 
@@ -8,8 +8,14 @@ import { soundFX } from '../../utils/audioEngine';
 export default function ExcelDataEngineModal({ isOpen, onClose, onRefreshData }) {
   const [importStats, setImportStats] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
+  const dialogRef = useRef(null);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (isOpen && dialog?.showModal) dialog.showModal();
+    else if (!isOpen && dialog?.close) dialog.close();
+  }, [isOpen]);
+
 
   // 1. Download Sample CSV Template
   const downloadSampleTemplate = () => {
@@ -147,8 +153,14 @@ export default function ExcelDataEngineModal({ isOpen, onClose, onRefreshData })
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 select-none">
-      <div className="w-full max-w-xl bg-slate-900 border border-white/10 rounded-3xl p-6 shadow-2xl space-y-6">
+    <dialog
+      ref={dialogRef}
+      className="z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 select-none border-none rounded-2xl p-0"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full max-w-xl bg-slate-900 border border-white/10 rounded-3xl p-6 shadow-2xl space-y-6" onClick={(e) => e.stopPropagation()}>
         
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 pb-3">
@@ -237,6 +249,6 @@ export default function ExcelDataEngineModal({ isOpen, onClose, onRefreshData })
         </div>
 
       </div>
-    </div>
+    </dialog>
   );
 }

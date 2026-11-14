@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { AlertCircle, DollarSign, UserPlus } from 'lucide-react';
 import { getVisitorPipelineStage } from './VisitorPipelineWidget';
+import { useTranslation } from '../../context/LanguageContext';
 
 const asArray = (value) => Array.isArray(value) ? value : [];
 
@@ -102,6 +103,8 @@ export default function ExecutiveSummaryRow({
   onOpenCare,
   onOpenFinance
 }) {
+  const { t, formatCurrency } = useTranslation();
+
   const visitorCounts = useMemo(() => {
     const counts = { firstVisit: 0, called: 0, visited: 0, converted: 0 };
     asArray(visitors).forEach((visitor) => {
@@ -129,16 +132,20 @@ export default function ExecutiveSummaryRow({
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <span className="rounded-lg bg-sky-500/10 p-1.5 text-sky-300"><UserPlus size={14} /></span>
-            <h3 className="truncate text-[11px] font-bold uppercase tracking-wider text-slate-200">Visitor Pipeline Funnel</h3>
+            <h3 className="truncate text-[11px] font-bold uppercase tracking-wider text-slate-200">
+              {t('dashboard.visitorPipeline')}
+            </h3>
           </div>
-          <button type="button" onClick={() => onOpenVisitorFunnel?.('ALL')} className="shrink-0 text-[10px] font-semibold text-sky-300 hover:text-sky-200">Open funnel</button>
+          <button type="button" onClick={() => onOpenVisitorFunnel?.('ALL')} className="shrink-0 text-[10px] font-semibold text-sky-300 hover:text-sky-200">
+            {t('dashboard.openFunnel')}
+          </button>
         </div>
         <div className="mt-4 grid flex-1 grid-cols-2 gap-2">
           {[
-            { label: '1st Visit', count: visitorCounts.firstVisit, stage: '1ST_VISIT', color: 'text-amber-300' },
-            { label: 'Called', count: visitorCounts.called, stage: 'LEADER_CALLED', color: 'text-sky-300' },
-            { label: 'Visited', count: visitorCounts.visited, stage: 'HOME_VISITED', color: 'text-indigo-300' },
-            { label: 'Full Member', count: visitorCounts.converted, stage: 'CONVERTED', color: 'text-emerald-300' }
+            { label: t('visitors.firstVisit'), count: visitorCounts.firstVisit, stage: '1ST_VISIT', color: 'text-amber-300' },
+            { label: t('visitors.leaderCalled'), count: visitorCounts.called, stage: 'LEADER_CALLED', color: 'text-sky-300' },
+            { label: t('visitors.homeVisited'), count: visitorCounts.visited, stage: 'HOME_VISITED', color: 'text-indigo-300' },
+            { label: t('visitors.fullMember'), count: visitorCounts.converted, stage: 'CONVERTED', color: 'text-emerald-300' }
           ].map((stage) => (
             <button key={stage.stage} type="button" onClick={() => onOpenVisitorFunnel?.(stage.stage)} className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-slate-950/45 px-2.5 py-2 text-left transition hover:border-white/15 hover:bg-slate-950/70">
               <span className="truncate text-[10px] font-medium text-slate-300">{stage.label}</span>
@@ -152,13 +159,17 @@ export default function ExecutiveSummaryRow({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="rounded-lg bg-rose-500/10 p-1.5 text-rose-300"><AlertCircle size={14} /></span>
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-200">Critical Care</h3>
+            <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-200">
+              {t('dashboard.criticalCare')}
+            </h3>
           </div>
-          <span className="text-xs font-bold text-rose-400">{careAlerts.length} Alerts</span>
+          <span className="text-xs font-bold text-rose-400">
+            {t('dashboard.activeAlerts', { count: careAlerts.length })}
+          </span>
         </div>
         <div className="mt-3 flex-1 space-y-1.5 overflow-y-auto pr-1 [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,.35)_transparent]">
           {careAlerts.length === 0 ? (
-            <p className="py-3 text-center text-[10px] text-slate-500">No active care alerts</p>
+            <p className="py-3 text-center text-[10px] text-slate-500">{t('dashboard.noCareAlerts')}</p>
           ) : careAlerts.slice(0, 3).map((request, index) => {
             const name = request?.member_name
               || request?.memberName
@@ -182,12 +193,14 @@ export default function ExecutiveSummaryRow({
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <span className="rounded-lg bg-emerald-500/10 p-1.5 text-emerald-300"><DollarSign size={14} /></span>
-            <h3 className="truncate text-[11px] font-bold uppercase tracking-wider text-slate-200">Multi-Branch Treasury</h3>
+            <h3 className="truncate text-[11px] font-bold uppercase tracking-wider text-slate-200">
+              {t('dashboard.multiBranchTreasury')}
+            </h3>
           </div>
           {canViewTreasury && (
             <>
               <span className={`shrink-0 font-mono text-base font-bold lg:text-lg ${treasury.net >= 0 ? 'text-emerald-400' : 'text-rose-300'}`}>
-                ₹{treasury.net.toLocaleString()}
+                {formatCurrency(treasury.net)}
               </span>
               <button type="button" onClick={onOpenFinance} className="shrink-0 text-[9px] font-semibold text-emerald-300 hover:text-emerald-200">Open ledger</button>
             </>
@@ -197,29 +210,33 @@ export default function ExecutiveSummaryRow({
           <>
             <div className="mt-3 grid grid-cols-3 gap-1.5">
               <div className="rounded-lg bg-slate-950/50 px-2 py-1.5">
-                <p className="text-[8px] uppercase text-slate-500">Total Inflow</p>
-                <p className="mt-0.5 truncate font-mono text-[10px] font-bold text-emerald-300">₹{treasury.inflow.toLocaleString()}</p>
+                <p className="text-[8px] uppercase text-slate-500">{t('finance.totalIncome')}</p>
+                <p className="mt-0.5 truncate font-mono text-[10px] font-bold text-emerald-300">
+                  {formatCurrency(treasury.inflow)}
+                </p>
               </div>
               <div className="rounded-lg bg-slate-950/50 px-2 py-1.5">
-                <p className="text-[8px] uppercase text-slate-500">Total Outflow</p>
-                <p className="mt-0.5 truncate font-mono text-[10px] font-bold text-rose-300">₹{treasury.outflow.toLocaleString()}</p>
+                <p className="text-[8px] uppercase text-slate-500">{t('finance.totalExpenses')}</p>
+                <p className="mt-0.5 truncate font-mono text-[10px] font-bold text-rose-300">
+                  {formatCurrency(treasury.outflow)}
+                </p>
               </div>
               <div className="rounded-lg bg-slate-950/50 px-2 py-1.5">
-                <p className="text-[8px] uppercase text-slate-500">Net Reserves</p>
+                <p className="text-[8px] uppercase text-slate-500">{t('finance.netBalance')}</p>
                 <p className={`mt-0.5 truncate font-mono text-[10px] font-bold ${treasury.net >= 0 ? 'text-cyan-300' : 'text-rose-300'}`}>
-                  ₹{treasury.net.toLocaleString()}
+                  {formatCurrency(treasury.net)}
                 </p>
               </div>
             </div>
             <div className="mt-2 flex-1 space-y-1.5">
               {treasury.branches.length === 0 ? (
-                <p className="py-2 text-center text-[10px] text-slate-500">No treasury records available</p>
+                <p className="py-2 text-center text-[10px] text-slate-500">{t('dashboard.noTreasury')}</p>
               ) : treasury.branches.slice(0, 3).map((branch) => (
                 <div key={branch.name}>
                   <div className="flex items-center justify-between gap-2 text-[10px]">
                     <span className="min-w-0 truncate font-medium text-slate-300">{branch.name}</span>
                     <span className={`shrink-0 font-mono font-semibold ${branch.balance >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
-                      ₹{branch.balance.toLocaleString()}
+                      {formatCurrency(branch.balance)}
                     </span>
                   </div>
                   <div className="mt-1 h-1 overflow-hidden rounded-full bg-slate-800">

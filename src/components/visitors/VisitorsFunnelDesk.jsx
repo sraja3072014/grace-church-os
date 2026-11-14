@@ -7,8 +7,10 @@ import { soundFX } from '../../utils/audioEngine';
 import { getVaultData, setVaultData } from '../../utils/vaultStore';
 import { convertVisitorToMember } from '../../utils/visitorConversionService';
 import { getVisitorPipelineStage } from '../dashboard/VisitorPipelineWidget';
+import { useTranslation } from '../../context/LanguageContext';
 
 export default function VisitorsFunnelDesk() {
+  const { t } = useTranslation();
   const [visitors, setVisitors] = useState([]);
   const [convertingVisitorId, setConvertingVisitorId] = useState(null);
   const [pipelineFilter, setPipelineFilter] = useState('ALL');
@@ -106,7 +108,7 @@ export default function VisitorsFunnelDesk() {
   const handleConvertVisitor = async (visitor) => {
     const visitorId = visitor.id || visitor.visitorId;
     const confirmed = window.confirm(
-      `${visitor.name}-ஐ சபையின் நிரந்தர உறுப்பினராக (Member) மாற்ற விரும்புகிறீர்களா?`
+      `Do you want to welcome ${visitor.name} as a Full Church Member?`
     );
     if (!confirmed) return;
 
@@ -114,7 +116,7 @@ export default function VisitorsFunnelDesk() {
     try {
       const result = await convertVisitorToMember(visitorId);
       if (!result.success) {
-        window.alert(`பிழை: ${result.message}`);
+        window.alert(`Error: ${result.message}`);
         return;
       }
 
@@ -140,7 +142,7 @@ export default function VisitorsFunnelDesk() {
       window.alert(result.message);
     } catch (error) {
       console.error('Visitor conversion failed:', error);
-      window.alert(`பிழை: ${error.message}`);
+      window.alert(`Error: ${error.message}`);
     } finally {
       setConvertingVisitorId(null);
     }

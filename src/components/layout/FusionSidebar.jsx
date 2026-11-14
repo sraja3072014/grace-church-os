@@ -6,11 +6,12 @@ import {
   BarChart3, Settings, ChevronDown, Building2, Megaphone, Baby 
 } from 'lucide-react';
 import { soundFX } from '../../utils/audioEngine';
-import { t } from '../../utils/localeEngine';
+import { useTranslation } from '../../context/LanguageContext';
 import { checkModulePermission } from '../../utils/accessControl';
 import { isPersonalGivingRole, NAVIGATION_MODULES, resolveRoleKey } from '../../config/navigationConfig';
 
 export default function FusionSidebar({ activeTab, setActiveTab, session }) {
+  const { t } = useTranslation();
   const [churchName, setChurchName] = useState('Grace City Church');
   const [churchLogo, setChurchLogo] = useState(null);
   const [activeCampus, setActiveCampus] = useState('Headquarters');
@@ -47,18 +48,18 @@ export default function FusionSidebar({ activeTab, setActiveTab, session }) {
   };
 
   const menuItems = [
-    { id: 'dashboard', label: t ? t('dashboard') : 'Dashboard', icon: LayoutDashboard, color: 'from-amber-500 to-orange-600' },
-    { id: 'attendance', label: t ? t('attendance') : 'Attendance', icon: ClipboardCheck, color: 'from-orange-500 to-rose-600' },
-    { id: 'members', label: t ? t('members') : 'Members', icon: Users, color: 'from-amber-400 to-orange-500' },
-    { id: 'visitors', label: t ? t('visitors') : 'Visitors', icon: UserPlus, color: 'from-orange-400 to-amber-600' },
-    { id: 'ministries', label: t ? t('ministries') : 'Ministries', icon: Baby, color: 'from-rose-500 to-orange-500' },
-    { id: 'prayer', label: t ? t('prayer') : 'Prayer', icon: HeartHandshake, color: 'from-rose-500 to-pink-600' },
-    { id: 'events', label: t ? t('events') : 'Events', icon: Calendar, color: 'from-amber-500 to-rose-600' },
-    { id: 'livestream', label: t ? t('livestream') : 'Live Stream', icon: Radio, color: 'from-orange-500 to-amber-500' },
-    { id: 'finance', label: isPersonalGivingRole(session?.role) ? 'My Giving' : (t ? t('finance') : 'Finance'), icon: DollarSign, color: 'from-emerald-400 to-teal-600' },
-    { id: 'broadcast', label: t ? t('broadcast') : 'Broadcast', icon: Megaphone, color: 'from-amber-500 to-orange-600', badge: 'SMS/WA' },
-    { id: 'reports', label: t ? t('reports') : 'Reports', icon: BarChart3, color: 'from-orange-400 to-rose-500' },
-    { id: 'settings', label: t ? t('settings') : 'Settings', icon: Settings, color: 'from-stone-400 to-stone-600' },
+    { id: 'dashboard', label: t('nav.dashboard'), icon: LayoutDashboard, color: 'from-amber-500 to-orange-600' },
+    { id: 'attendance', label: t('nav.attendance'), icon: ClipboardCheck, color: 'from-orange-500 to-rose-600' },
+    { id: 'members', label: t('nav.members'), icon: Users, color: 'from-amber-400 to-orange-500' },
+    { id: 'visitors', label: t('nav.visitors'), icon: UserPlus, color: 'from-orange-400 to-amber-600' },
+    { id: 'ministries', label: t('nav.ministries'), icon: Baby, color: 'from-rose-500 to-orange-500' },
+    { id: 'prayer', label: t('nav.prayer'), icon: HeartHandshake, color: 'from-rose-500 to-pink-600' },
+    { id: 'events', label: t('nav.events'), icon: Calendar, color: 'from-amber-500 to-rose-600' },
+    { id: 'livestream', label: t('nav.livestream'), icon: Radio, color: 'from-orange-500 to-amber-500' },
+    { id: 'finance', label: isPersonalGivingRole(session?.role) ? t('nav.myGiving') : t('nav.finance'), icon: DollarSign, color: 'from-emerald-400 to-teal-600' },
+    { id: 'broadcast', label: t('nav.broadcast'), icon: Megaphone, color: 'from-amber-500 to-orange-600', badge: 'SMS/WA' },
+    { id: 'reports', label: t('nav.reports'), icon: BarChart3, color: 'from-orange-400 to-rose-500' },
+    { id: 'settings', label: t('nav.settings'), icon: Settings, color: 'from-stone-400 to-stone-600' },
   ];
 
   const roleKey = resolveRoleKey(session?.role);

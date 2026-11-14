@@ -456,6 +456,7 @@ export default function BackupDatabaseTab() {
         <form onSubmit={handleExportEncryptedVault} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
+              {/* modern-web-guidance drop: Vault encryption passphrase is a local AES-256 key, not a user account password. */}
               <label className="text-xs text-slate-300 font-medium block">Password</label>
               <input 
                 type="password" 
@@ -468,6 +469,7 @@ export default function BackupDatabaseTab() {
               />
             </div>
             <div>
+              {/* modern-web-guidance drop: Vault encryption passphrase is a local AES-256 key, not a user account password. */}
               <label className="text-xs text-slate-300 font-medium block">Confirm password</label>
               <input 
                 type="password" 

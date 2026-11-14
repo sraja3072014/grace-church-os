@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { FileCheck2, Printer, X } from 'lucide-react';
 import { soundFX } from '../../utils/audioEngine';
 import { getVaultData } from '../../utils/vaultStore';
@@ -8,6 +8,13 @@ export default function Annual80GCertificateModal({ isOpen, onClose }) {
   const [selectedMemberId, setSelectedMemberId] = useState('');
   const [members, setMembers] = useState([]);
   const [ledger, setLedger] = useState([]);
+  const dialogRef = useRef(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog?.showModal) dialog.showModal();
+    else if (dialog?.close) dialog.close();
+  }, []);
 
   const church = useMemo(() => {
     try {
@@ -90,8 +97,16 @@ export default function Annual80GCertificateModal({ isOpen, onClose }) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 select-none overflow-y-auto">
-      <div className="w-full max-w-4xl bg-slate-900 border border-white/10 rounded-3xl p-6 shadow-2xl space-y-5 my-8">
+    <dialog
+      ref={dialogRef}
+      className="z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 select-none overflow-y-auto border-none rounded-2xl p-0"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          // Backdrop click natively closes the dialog; parent observes isOpen change
+        }
+      }}
+    >
+      <div className="w-full max-w-4xl bg-slate-900 border border-white/10 rounded-3xl p-6 shadow-2xl space-y-5 my-8" onClick={(e) => e.stopPropagation()}>
         
         {/* Modal Controls Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4 print:hidden">
@@ -249,6 +264,6 @@ export default function Annual80GCertificateModal({ isOpen, onClose }) {
         </div>
 
       </div>
-    </div>
+    </dialog>
   );
 }

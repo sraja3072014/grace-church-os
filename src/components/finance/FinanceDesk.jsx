@@ -17,6 +17,7 @@ import PrintableReceiptModal from './PrintableReceiptModal';
 import StaffPayrollDesk from './StaffPayrollDesk';
 import AnnualAuditAGMDesk from './AnnualAuditAGMDesk';
 import TreasuryAndAssetDesk from './TreasuryAndAssetDesk';
+import { useTranslation } from '../../context/LanguageContext';
 
 export const DEFAULT_GIVING_CATEGORIES = [
   'Sunday Tithes (10%)',
@@ -75,6 +76,7 @@ function readAuthSession() {
 }
 
 export default function FinanceDesk({ session: providedSession, currentUser }) {
+  const { t, currencySymbol, formatCurrency } = useTranslation();
   const [activeFinanceSubTab, setActiveFinanceSubTab] = useState(getInitialFinanceTab);
   const [toastMessage, setToastMessage] = useState('');
   const [selectedReceipt, setSelectedReceipt] = useState(null);
@@ -119,15 +121,6 @@ export default function FinanceDesk({ session: providedSession, currentUser }) {
     targetDate: '',
     amountEstimate: ''
   });
-
-  const currencySymbol = useMemo(() => {
-    try {
-      const cfg = JSON.parse(localStorage.getItem('graceos_locale_config') || '{}');
-      return cfg.currencySymbol || '₹';
-    } catch {
-      return '₹';
-    }
-  }, []);
 
   const [incomeList, setIncomeList] = useState(SEED_INCOME);
   const [expensesList, setExpensesList] = useState(SEED_EXPENSES);
@@ -470,6 +463,7 @@ export default function FinanceDesk({ session: providedSession, currentUser }) {
               </div>
 
               <div className="sm:col-span-4 flex justify-between items-center pt-2">
+                {/* modern-web-guidance drop: PAN / Tax ID is a non-card statutory tax identifier; must not use cc-number autocomplete. */}
                 <input
                   type="text"
                   placeholder="PAN / Tax Identification Number (Optional for 80G Receipt)"
@@ -705,7 +699,7 @@ export default function FinanceDesk({ session: providedSession, currentUser }) {
         <div className="space-y-6 animate-in fade-in">
           <div className="p-4 rounded-2xl bg-slate-900/60 border border-white/10 max-w-sm">
             <span className="text-xs text-slate-400 block uppercase font-mono">Total Sponsorship Valuation</span>
-            <span className="text-2xl font-black text-pink-400 font-mono mt-1 block">₹ {totalSponsorshipValue.toLocaleString()}</span>
+            <span className="text-2xl font-black text-pink-400 font-mono mt-1 block">{formatCurrency(totalSponsorshipValue)}</span>
             <span className="text-[11px] text-slate-400 mt-1 block">{sponsorships.length} Registered Fellowship Sponsorships</span>
           </div>
 
@@ -818,7 +812,7 @@ export default function FinanceDesk({ session: providedSession, currentUser }) {
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-400 block uppercase font-mono mb-1">Estimated Value (₹) *</label>
+                    <label className="text-[10px] text-slate-400 block uppercase font-mono mb-1">Estimated Value ({currencySymbol}) *</label>
                     <input
                       type="number"
                       required
@@ -860,7 +854,7 @@ export default function FinanceDesk({ session: providedSession, currentUser }) {
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="text-xs font-bold text-emerald-400 font-mono">₹ {Number(s.amountEstimate || 0).toLocaleString()}</span>
+                      <span className="text-xs font-bold text-emerald-400 font-mono">{formatCurrency(s.amountEstimate || 0)}</span>
                       <button onClick={() => handleDeleteSponsorship(s.id)} className="text-slate-500 hover:text-rose-400 p-1 cursor-pointer">
                         <Trash2 size={13} />
                       </button>

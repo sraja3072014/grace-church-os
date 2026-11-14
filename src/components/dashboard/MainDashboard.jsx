@@ -12,6 +12,7 @@ import {
 import CelebrationDispatcherWidget from '../widgets/CelebrationDispatcherWidget';
 import ExecutiveSummaryRow from './ExecutiveSummaryRow';
 import { isFinanceDeskRole } from '../../config/navigationConfig';
+import { useTranslation } from '../../context/LanguageContext';
 
 export default function MainDashboard({
   setActiveTab,
@@ -19,6 +20,7 @@ export default function MainDashboard({
   onRegisterMember,
   onOpenSettings
 }) {
+  const { t, formatCurrency } = useTranslation();
   const [isAttendanceModalOpen, setIsAttendanceModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [modalTab, setModalTab] = useState('existing');
@@ -275,23 +277,23 @@ export default function MainDashboard({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div onClick={() => setActiveTab?.('members')} className="p-5 win11-card rounded-2xl cursor-pointer flex flex-col justify-between transition hover:scale-[1.01]">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-300">Total Congregation</span>
+            <span className="text-xs font-semibold text-slate-300">{t('dashboard.totalCongregation')}</span>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full badge-emerald">+12.4%</span>
           </div>
           <div className="mt-3">
             <p className="text-2xl sm:text-3xl font-black stat-number">{uniqueMemberCount.toLocaleString()}</p>
-            <span className="text-[10px] text-slate-400 font-semibold mt-1 inline-block">Active registered souls</span>
+            <span className="text-[10px] text-slate-400 font-semibold mt-1 inline-block">{t('dashboard.activeSouls')}</span>
           </div>
         </div>
 
         <div onClick={() => setActiveTab?.('members')} className="p-5 win11-card rounded-2xl cursor-pointer flex flex-col justify-between transition hover:scale-[1.01]">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-300">Registered Households</span>
+            <span className="text-xs font-semibold text-slate-300">{t('dashboard.registeredHouseholds')}</span>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full badge-cyan">+4.1%</span>
           </div>
           <div className="mt-3">
             <p className="text-2xl sm:text-3xl font-black stat-number">{families.length}</p>
-            <span className="text-[10px] text-slate-400 font-semibold mt-1 inline-block">Family units enrolled</span>
+            <span className="text-[10px] text-slate-400 font-semibold mt-1 inline-block">{t('dashboard.familyUnits')}</span>
           </div>
         </div>
 
@@ -301,7 +303,7 @@ export default function MainDashboard({
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-300">
-              {isFinanceDeskRole(session?.role) ? 'Month Giving Inflow' : 'Giving Summary'}
+              {isFinanceDeskRole(session?.role) ? t('dashboard.monthGiving') : 'Giving Summary'}
             </span>
             {isFinanceDeskRole(session?.role) && (
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full badge-emerald">Audited</span>
@@ -309,24 +311,24 @@ export default function MainDashboard({
           </div>
           <div className="mt-3">
             <p className="text-2xl sm:text-3xl font-black stat-number text-emerald-400">
-              {isFinanceDeskRole(session?.role) ? `₹ ${totalGiving.toLocaleString()}` : 'Restricted'}
+              {isFinanceDeskRole(session?.role) ? formatCurrency(totalGiving) : 'Restricted'}
             </p>
             <span className="text-[10px] text-slate-400 font-semibold mt-1 inline-block font-mono">
-              {isFinanceDeskRole(session?.role) ? '80G Physical Disk Vault' : 'Finance roles only'}
+              {isFinanceDeskRole(session?.role) ? t('dashboard.auditedVault') : 'Finance roles only'}
             </span>
           </div>
         </div>
 
         <div onClick={() => setActiveTab?.('attendance')} className="p-5 win11-card rounded-2xl cursor-pointer flex flex-col justify-between transition hover:scale-[1.01]">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-300">Today's Check-ins</span>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full badge-amber">Live</span>
+            <span className="text-xs font-semibold text-slate-300">{t('dashboard.todayCheckins')}</span>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full badge-amber">{t('common.live')}</span>
           </div>
           <div className="mt-3">
             <p className="text-2xl sm:text-3xl font-black stat-number text-amber-400">
               {Object.keys(currentAttendanceMap).length}
             </p>
-            <span className="text-[10px] text-slate-400 font-semibold mt-1 inline-block">Present in Sanctuary</span>
+            <span className="text-[10px] text-slate-400 font-semibold mt-1 inline-block">{t('dashboard.presentInSanctuary')}</span>
           </div>
         </div>
       </div>
@@ -334,10 +336,10 @@ export default function MainDashboard({
       {/* 3. Operational Launchers */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: 'Quick Attendance Marker', desc: 'Mark Live Congregation Check-in', icon: CalendarCheck, onClick: () => setIsAttendanceModalOpen(true), color: 'from-amber-500/20 to-orange-500/10 border-amber-500/30 text-amber-300' },
-          { label: 'Register Member', desc: 'New Family Tree Intake', icon: UserPlus, onClick: onRegisterMember, color: 'from-rose-500/20 to-amber-500/10 border-rose-500/30 text-rose-300' },
-          { label: 'Record Tithe / Giving', desc: 'Issue 80G Receipt', icon: Receipt, target: 'finance', color: 'from-amber-500/20 to-orange-500/10 border-amber-500/30 text-amber-300' },
-          { label: 'System Preferences', desc: 'Physical Storage & Settings', icon: Database, onClick: () => onOpenSettings?.('vault_drive'), color: 'from-sky-500/20 to-indigo-500/10 border-sky-500/30 text-sky-300' },
+          { label: t('dashboard.quickAttendance'), desc: t('dashboard.quickAttendanceDesc'), icon: CalendarCheck, onClick: () => setIsAttendanceModalOpen(true), color: 'from-amber-500/20 to-orange-500/10 border-amber-500/30 text-amber-300' },
+          { label: t('dashboard.registerMember'), desc: t('dashboard.registerMemberDesc'), icon: UserPlus, onClick: onRegisterMember, color: 'from-rose-500/20 to-amber-500/10 border-rose-500/30 text-rose-300' },
+          { label: t('dashboard.recordTithe'), desc: t('dashboard.recordTitheDesc'), icon: Receipt, target: 'finance', color: 'from-amber-500/20 to-orange-500/10 border-amber-500/30 text-amber-300' },
+          { label: t('dashboard.systemPreferences'), desc: t('dashboard.systemPreferencesDesc'), icon: Database, onClick: () => onOpenSettings?.('vault_drive'), color: 'from-sky-500/20 to-indigo-500/10 border-sky-500/30 text-sky-300' },
         ].map((action, idx) => {
           const Icon = action.icon;
           return (

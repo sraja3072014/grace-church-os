@@ -1,7 +1,20 @@
 // src/utils/localeEngine.js
+// Backward-compatible locale engine forwarding to centralized i18n
+import en from '../i18n/translations/en.json';
+import ta from '../i18n/translations/ta.json';
+import hi from '../i18n/translations/hi.json';
+import si from '../i18n/translations/si.json';
+import ar from '../i18n/translations/ar.json';
+import te from '../i18n/translations/te.json';
+import ml from '../i18n/translations/ml.json';
+import kn from '../i18n/translations/kn.json';
+import ms from '../i18n/translations/ms.json';
+import de from '../i18n/translations/de.json';
+import fr from '../i18n/translations/fr.json';
+
+const MODERN_TRANSLATIONS = { en, ta, hi, si, ar, te, ml, kn, ms, de, fr };
 
 export const TRANSLATIONS = {
-  // ஆங்கிலம் (English)
   en: {
     dashboard: 'Main Dashboard',
     attendance: 'Attendance',
@@ -21,7 +34,6 @@ export const TRANSLATIONS = {
     todayCheckins: 'Today\'s Check-ins',
     quickAttendance: 'Quick Attendance Marker'
   },
-  // தமிழ் (Tamil)
   ta: {
     dashboard: 'பிரதான முகப்பு பலகை',
     attendance: 'வருகைப் பதிவு',
@@ -41,7 +53,6 @@ export const TRANSLATIONS = {
     todayCheckins: 'இன்றைய வருகைகள்',
     quickAttendance: 'விரைவு வருகைப் பதிவு'
   },
-  // மலையாளம் (Malayalam)
   ml: {
     dashboard: 'പ്രധാന ഡാഷ്‌ബോർഡ്',
     attendance: 'ഹാജർ നില',
@@ -61,7 +72,6 @@ export const TRANSLATIONS = {
     todayCheckins: 'ഇന്നത്തെ ഹാജർ',
     quickAttendance: 'ദ്രുത ഹാജർ അടയാളപ്പെടുത്തൽ'
   },
-  // தெலுங்கு (Telugu)
   te: {
     dashboard: 'ప్రధాన డాష్‌బోర్డ్',
     attendance: 'హాజరు',
@@ -81,7 +91,6 @@ export const TRANSLATIONS = {
     todayCheckins: 'నేటి హాజరు',
     quickAttendance: 'శీఘ్ర హాజరు నమోదు'
   },
-  // கன்னடம் (Kannada)
   kn: {
     dashboard: 'ಮುಖ್ಯ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್',
     attendance: 'ಹಾಜರಾತಿ',
@@ -101,7 +110,6 @@ export const TRANSLATIONS = {
     todayCheckins: 'ಇಂದಿನ ಹಾಜರಾತಿ',
     quickAttendance: 'ತ್ವರಿತ ಹಾಜರಾತಿ'
   },
-  // ஹிந்தி (Hindi)
   hi: {
     dashboard: 'मुख्य डैशबोर्ड',
     attendance: 'उपस्थिति',
@@ -121,7 +129,25 @@ export const TRANSLATIONS = {
     todayCheckins: 'आज की उपस्थिति',
     quickAttendance: 'त्वरित उपस्थिति'
   },
-  // ஸ்பானிஷ் (Spanish)
+  si: {
+    dashboard: 'ප්‍රධාන පාලක පුවරුව',
+    attendance: 'පැමිණීම',
+    members: 'සාමාජික කවුළුව',
+    visitors: 'අමුත්තන්ගේ මධ්‍යස්ථානය',
+    ministries: 'සේවාවන් සහ ළමුන්',
+    prayer: 'යාච්ඤා පවුර',
+    events: 'සිදුවීම් මධ්‍යස්ථානය',
+    livestream: 'සජීවී විකාශය',
+    finance: 'මූල්‍ය සහ බදු',
+    broadcast: 'විකාශන කේන්ද්‍රය',
+    reports: 'වාර්තා',
+    settings: 'සැකසුම්',
+    totalCongregation: 'මුළු සභාව',
+    registeredHouseholds: 'ලියාපදිංචි පවුල්',
+    monthGiving: 'මාසික පරිත්‍යාග',
+    todayCheckins: 'අද පැමිණීම්',
+    quickAttendance: 'ඉක්මන් පැමිණීම සලකුණු කිරීම'
+  },
   es: {
     dashboard: 'Panel Principal',
     attendance: 'Asistencia',
@@ -141,7 +167,6 @@ export const TRANSLATIONS = {
     todayCheckins: 'Registros de Hoy',
     quickAttendance: 'Marcador Rápido'
   },
-  // பிரெஞ்சு (French)
   fr: {
     dashboard: 'Tableau de Bord',
     attendance: 'Présence',
@@ -161,7 +186,6 @@ export const TRANSLATIONS = {
     todayCheckins: 'Présences du Jour',
     quickAttendance: 'Pointage Rapide'
   },
-  // ஜெர்மன் (German)
   de: {
     dashboard: 'Haupt-Dashboard',
     attendance: 'Anwesenheit',
@@ -181,7 +205,6 @@ export const TRANSLATIONS = {
     todayCheckins: 'Heutige Check-ins',
     quickAttendance: 'Schnellanwesenheit'
   },
-  // அரபு (Arabic)
   ar: {
     dashboard: 'لوحة التحكم الرئيسية',
     attendance: 'الحضور',
@@ -205,18 +228,50 @@ export const TRANSLATIONS = {
 
 export function getActiveLanguage() {
   try {
+    const modern = JSON.parse(localStorage.getItem('graceos_locale_settings') || '{}');
+    if (modern.language) return modern.language.split('-')[0].toLowerCase();
+
     const localeCfg = JSON.parse(localStorage.getItem('graceos_locale_config') || '{}');
     if (localeCfg.language) return localeCfg.language.split('-')[0].toLowerCase();
     
     const advCfg = JSON.parse(localStorage.getItem('app_advanced_config') || '{}');
-    const raw = advCfg.language || advCfg.defaultLanguage || 'ta';
-    return raw.split('-')[0].toLowerCase();
+    const resolvedLang = advCfg.language || advCfg.defaultLanguage || 'en';
+    return resolvedLang.split('-')[0].toLowerCase();
   } catch {
-    return 'ta';
+    return 'en';
   }
 }
 
-export function t(key) {
+export function t(key, params = {}) {
   const lang = getActiveLanguage();
-  return TRANSLATIONS[lang]?.[key] || TRANSLATIONS['en']?.[key] || key;
+  
+  // Try flat legacy dictionary first
+  if (TRANSLATIONS[lang]?.[key]) {
+    return TRANSLATIONS[lang][key];
+  }
+
+  // Try nested path in modern dictionaries
+  const dict = MODERN_TRANSLATIONS[lang] || MODERN_TRANSLATIONS.en;
+  const parts = key.split('.');
+  let current = dict;
+  for (const part of parts) {
+    if (current && typeof current === 'object' && part in current) {
+      current = current[part];
+    } else {
+      current = null;
+      break;
+    }
+  }
+
+  if (typeof current === 'string') {
+    let result = current;
+    if (params && typeof params === 'object') {
+      for (const [k, v] of Object.entries(params)) {
+        result = result.replace(new RegExp(`\\{\\{?\\s*${k}\\s*\\}\\}?`, 'g'), String(v));
+      }
+    }
+    return result;
+  }
+
+  return TRANSLATIONS['en']?.[key] || key;
 }
