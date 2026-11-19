@@ -588,11 +588,13 @@ export default function BackupDatabaseTab() {
         </div>
       </div>
 
-      <ExcelDataEngineModal
-        isOpen={isExcelModalOpen}
-        onClose={() => setIsExcelModalOpen(false)}
-        onRefreshData={() => window.location.reload()}
-      />
+      {isExcelModalOpen && (
+        <ExcelDataEngineModal
+          isOpen={isExcelModalOpen}
+          onClose={() => setIsExcelModalOpen(false)}
+          onRefreshData={() => window.location.reload()}
+        />
+      )}
     </div>
   );
 }

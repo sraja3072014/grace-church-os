@@ -569,14 +569,36 @@ export default function MembersDesk({ session, registrationRequest, onRegistrati
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => handleOpenHeadModal()}
-          className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 text-white rounded-xl text-xs font-bold shadow-lg shadow-cyan-500/20 active:scale-95 transition cursor-pointer"
-        >
-          <UserPlus size={15} />
-          <span>+ Add Family Head</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsExcelModalOpen(true)}
+            className="flex items-center gap-1.5 px-3 py-2 bg-slate-900 hover:bg-slate-800 text-emerald-400 border border-emerald-500/30 rounded-xl text-xs font-bold transition cursor-pointer"
+            title="Import / Export Members via Excel"
+          >
+            <FileSpreadsheet size={15} />
+            <span>Excel Hub</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsApprovalModalOpen(true)}
+            className="flex items-center gap-1.5 px-3 py-2 bg-slate-900 hover:bg-slate-800 text-cyan-400 border border-cyan-500/30 rounded-xl text-xs font-bold transition cursor-pointer"
+            title="Review Member Profile Update Requests"
+          >
+            <UserCheck size={15} />
+            <span>Approvals</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleOpenHeadModal()}
+            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 text-white rounded-xl text-xs font-bold shadow-lg shadow-cyan-500/20 active:scale-95 transition cursor-pointer"
+          >
+            <UserPlus size={15} />
+            <span>+ Add Family Head</span>
+          </button>
+        </div>
       </div>
 
       {/* Search Bar */}
@@ -1251,8 +1273,12 @@ export default function MembersDesk({ session, registrationRequest, onRegistrati
         />
       )}
 
-      <ExcelDataEngineModal isOpen={isExcelModalOpen} onClose={() => setIsExcelModalOpen(false)} />
-      <ProfileApprovalQueueModal isOpen={isApprovalModalOpen} onClose={() => setIsApprovalModalOpen(false)} />
+      {isExcelModalOpen && (
+        <ExcelDataEngineModal isOpen={isExcelModalOpen} onClose={() => setIsExcelModalOpen(false)} />
+      )}
+      {isApprovalModalOpen && (
+        <ProfileApprovalQueueModal isOpen={isApprovalModalOpen} onClose={() => setIsApprovalModalOpen(false)} />
+      )}
     </div>
   );
 }

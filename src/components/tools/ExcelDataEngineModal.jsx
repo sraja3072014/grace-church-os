@@ -12,8 +12,17 @@ export default function ExcelDataEngineModal({ isOpen, onClose, onRefreshData })
 
   useEffect(() => {
     const dialog = dialogRef.current;
-    if (isOpen && dialog?.showModal) dialog.showModal();
-    else if (!isOpen && dialog?.close) dialog.close();
+    if (!dialog) return;
+
+    if (isOpen === true) {
+      if (!dialog.open) {
+        dialog.showModal();
+      }
+    } else {
+      if (dialog.open) {
+        dialog.close();
+      }
+    }
   }, [isOpen]);
 
 
