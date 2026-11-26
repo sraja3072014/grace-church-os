@@ -9,7 +9,6 @@ import DynamicAuraKiosk from './components/attendance/DynamicAuraKiosk';
 import SmartAttendanceScannerModal from './components/attendance/SmartAttendanceScannerModal';
 import MembersDesk from './components/members/MembersDesk';
 import FinanceDesk from './components/finance/FinanceDesk';
-import MemberGivingPortal from './components/finance/MemberGivingPortal';
 import CommunityHub from './components/community/CommunityHub';
 import SettingsHub from './components/settings/SettingsHub';
 import RainCanvas from './components/layout/RainCanvas';
@@ -29,7 +28,7 @@ import { syncLocalVaultToCloud, executeBidirectionalSync, setupRealtimeSyncListe
 import { hydrateCloudData } from './utils/syncEngine';
 import { canAccessModule } from './utils/accessControl';
 import { resolveAmbientTokens, applyAmbientTokens, getCurrentTimePhase } from './utils/adaptiveAmbientEngine';
-import { isPersonalGivingRole } from './config/navigationConfig';
+import { ALLOWED_CONSOLE_ROLES, resolveRoleKey } from './config/navigationConfig';
 import { getSupabase } from './utils/supabaseClient';
 import { buildAuthSession, persistAuthSession, sanitizeStaffVault } from './utils/authSession';
 import { LanguageProvider } from './context/LanguageContext';
@@ -53,6 +52,7 @@ function AppRoot() {
 
   const [session, setSession] = useState(null);
   const [isAuthLoading, setIsAuthLoading] = useState(true);
+  const [authDeniedError, setAuthDeniedError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -115,11 +115,20 @@ function AppRoot() {
     };
   }, []);
 
+  // Security Session Guard: Restrict Console strictly to the 4 authorized internal roles
   useEffect(() => {
-    if (isPersonalGivingRole(session?.role) && activeTab === 'dashboard') {
-      setActiveTab('finance');
+    if (session && !isAuthLoading) {
+      const roleKey = resolveRoleKey(session.role);
+      if (!roleKey || !ALLOWED_CONSOLE_ROLES.includes(roleKey)) {
+        console.warn('[Security Guard] Non-console role session rejected:', session.role);
+        persistAuthSession(null);
+        setSession(null);
+        setAuthDeniedError(
+          'Access Restricted: GraceOS Desktop & Web Console is exclusively for Super Admin, Pastor, Admin Staff, and Finance personnel. Please use the Grace Mobile App.'
+        );
+      }
     }
-  }, [session?.role, activeTab]);
+  }, [session, isAuthLoading]);
 
   const [theme, setTheme] = useState(() => {
     try {
@@ -297,6 +306,16 @@ function AppRoot() {
   };
 
   const handleLoginSuccess = (user) => {
+    const roleKey = resolveRoleKey(user?.role);
+    if (!roleKey || !ALLOWED_CONSOLE_ROLES.includes(roleKey)) {
+      persistAuthSession(null);
+      setSession(null);
+      setAuthDeniedError(
+        'Access Restricted: GraceOS Desktop & Web Console is exclusively for Super Admin, Pastor, Admin Staff, and Finance personnel. Please use the Grace Mobile App.'
+      );
+      return;
+    }
+    setAuthDeniedError('');
     persistAuthSession(user);
     setSession(user);
   };
@@ -313,7 +332,7 @@ function AppRoot() {
   }
 
   if (!session) {
-    return <LoginPage onLoginSuccess={handleLoginSuccess} />;
+    return <LoginPage onLoginSuccess={handleLoginSuccess} initialError={authDeniedError} />;
   }
 
   if (isCloudHydrating || !cloudHydrationComplete) {
@@ -342,10 +361,6 @@ function AppRoot() {
     : (activeBgMode === 'dynamic_glow' ? null : (wallpaperData || DEFAULT_STYLE_WALLPAPERS[currentModel]));
 
   const renderContent = () => {
-    if (isPersonalGivingRole(session?.role) && (activeTab === 'dashboard' || activeTab === 'finance')) {
-      return <MemberGivingPortal currentUser={session} />;
-    }
-
     const moduleKey = {
       prayer_wall: 'prayer',
       events_hub: 'events',

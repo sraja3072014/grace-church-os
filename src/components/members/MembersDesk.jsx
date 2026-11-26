@@ -525,7 +525,102 @@ export default function MembersDesk({ session, registrationRequest, onRegistrati
       && matchesSpiritual;
   };
 
-  const filteredFamilies = useMemo(() => families
+  // ── GROUPED & DEDUPLICATED FAMILIES NORMALIZATION LAYER ──────────
+  const groupedFamilies = useMemo(() => {
+    const map = new Map();
+    (Array.isArray(families) ? families : []).forEach((item) => {
+      if (!item) return;
+      const fid = String(item.familyId || item.family_id || item.id || '').trim();
+      if (!fid) return;
+
+      if (!map.has(fid)) {
+        if (item.headMember) {
+          map.set(fid, {
+            ...item,
+            familyId: fid,
+            id: fid,
+            members: Array.isArray(item.members) ? [...item.members] : []
+          });
+        } else {
+          // Flat member row representing the family
+          map.set(fid, {
+            id: fid,
+            familyId: fid,
+            familyName: item.familyName || item.family_name || `${item.name || 'Member'} Household`,
+            campus: item.campus || 'Headquarters',
+            area: item.area || '',
+            address: item.address || '',
+            latitude: item.latitude ?? null,
+            longitude: item.longitude ?? null,
+            gps_coordinates: item.gps_coordinates || '',
+            maps_url: item.maps_url || '',
+            headMember: {
+              memberId: item.memberId || item.id || `${fid}-H`,
+              name: item.name || 'Family Head',
+              roleInFamily: item.roleInFamily || item.household_role || 'Head of Family',
+              gender: item.gender || 'Male',
+              dob: item.dob || item.date_of_birth || '',
+              age: item.age || '',
+              phone: item.phone || '',
+              email: item.email || '',
+              bloodGroup: item.bloodGroup || item.blood_group || '',
+              isBaptized: Boolean(item.isBaptized || item.is_baptized),
+              baptismDate: item.baptismDate || item.baptism_date || '',
+              isAnointed: Boolean(item.isAnointed || item.is_anointed),
+              holySpiritBaptismDate: item.holySpiritBaptismDate || item.holy_spirit_baptism_date || '',
+              weddingAnniversary: item.weddingAnniversary || item.wedding_anniversary || '',
+              ministryTalents: Array.isArray(item.ministryTalents)
+                ? item.ministryTalents
+                : (Array.isArray(item.ministry_talents) ? item.ministry_talents : [])
+            },
+            members: Array.isArray(item.members) ? [...item.members] : []
+          });
+        }
+      } else {
+        const canonical = map.get(fid);
+        if (Array.isArray(item.members) && item.members.length > 0) {
+          item.members.forEach((m) => {
+            const mid = String(m?.memberId || m?.id || '');
+            if (!canonical.members.some((existing) => String(existing.memberId || existing.id) === mid)) {
+              canonical.members.push(m);
+            }
+          });
+        } else if (item.headMember) {
+          const hId = String(item.headMember.memberId || item.headMember.id || '');
+          const canHId = String(canonical.headMember?.memberId || canonical.headMember?.id || '');
+          if (hId && hId !== canHId && !canonical.members.some((existing) => String(existing.memberId || existing.id) === hId)) {
+            canonical.members.push(item.headMember);
+          }
+        } else {
+          const mid = String(item.memberId || item.id || '');
+          const canHId = String(canonical.headMember?.memberId || canonical.headMember?.id || '');
+          if (mid && mid !== canHId && !canonical.members.some((existing) => String(existing.memberId || existing.id) === mid)) {
+            canonical.members.push({
+              memberId: mid,
+              id: mid,
+              name: item.name || 'Family Member',
+              roleInFamily: item.roleInFamily || item.household_role || 'Member',
+              gender: item.gender || 'Male',
+              dob: item.dob || item.date_of_birth || '',
+              age: item.age || '',
+              phone: item.phone || '',
+              email: item.email || '',
+              bloodGroup: item.bloodGroup || item.blood_group || '',
+              isBaptized: Boolean(item.isBaptized || item.is_baptized),
+              baptismDate: item.baptismDate || item.baptism_date || '',
+              isAnointed: Boolean(item.isAnointed || item.is_anointed),
+              holySpiritBaptismDate: item.holySpiritBaptismDate || item.holy_spirit_baptism_date || '',
+              weddingAnniversary: item.weddingAnniversary || item.wedding_anniversary || '',
+              ministryTalents: Array.isArray(item.ministryTalents) ? item.ministryTalents : []
+            });
+          }
+        }
+      }
+    });
+    return Array.from(map.values());
+  }, [families]);
+
+  const filteredFamilies = useMemo(() => groupedFamilies
     .map((family) => {
       const head = family.headMember || {};
       const members = family.members || [];
@@ -538,7 +633,7 @@ export default function MembersDesk({ session, registrationRequest, onRegistrati
         members: matchingMembers
       };
     })
-    .filter(Boolean), [families, searchQuery, roleFilter, ageFilter, spiritualFilter]);
+    .filter(Boolean), [groupedFamilies, searchQuery, roleFilter, ageFilter, spiritualFilter]);
 
   const activeFilterCount = [roleFilter !== 'ALL', ageFilter !== 'ALL', spiritualFilter !== 'ALL'].filter(Boolean).length;
   const clearFilters = () => {
@@ -688,13 +783,13 @@ export default function MembersDesk({ session, registrationRequest, onRegistrati
             </tr>
           </thead>
           <tbody className="divide-y divide-white/[0.04] text-slate-300">
-            {filteredFamilies.map((fam) => {
+            {filteredFamilies.map((fam, index) => {
               const isExpanded = expandedFamilyId === fam.familyId;
               const head = fam.headMember || {};
               const subMembers = fam.members || [];
 
               return (
-                <React.Fragment key={fam.familyId}>
+                <React.Fragment key={`${fam.familyId}-${index}`}>
                   <tr className={`transition-colors ${isExpanded ? 'bg-white/[0.04]' : 'hover:bg-white/[0.02]'}`}>
                     <td className="p-3.5 text-center">
                       <button
@@ -722,7 +817,7 @@ export default function MembersDesk({ session, registrationRequest, onRegistrati
                         <span>•</span>
                         <span>Age: {head.age || '—'}</span>
                         <span>•</span>
-                        <span>Blood: {head.bloodGroup}</span>
+                        <span>Blood: {head.bloodGroup || '—'}</span>
                       </div>
                       <div className="mt-2">
                         <LocationNavigationButton location={head} onTagLocation={() => handleOpenHeadModal(fam)} />
@@ -732,8 +827,21 @@ export default function MembersDesk({ session, registrationRequest, onRegistrati
                     <td className="p-3.5">
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-[10px] font-semibold text-slate-300">
                         <Users size={11} className="text-cyan-400" />
-                        <span>1 Head + {subMembers.length} Family Members</span>
+                        <span>Head + {subMembers.length} Members</span>
                       </span>
+                      {subMembers.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-1.5 max-w-xs">
+                          {subMembers.map((m, mIdx) => (
+                            <span
+                              key={`${m.memberId || m.name}-${mIdx}`}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/[0.04] border border-white/10 text-[9px] text-slate-300 font-medium"
+                            >
+                              <span className="text-white font-semibold">{m.name}</span>
+                              <span className="text-cyan-400 text-[8px]">({m.roleInFamily || 'Member'})</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </td>
 
                     <td className="p-3.5 font-mono">{head.phone}</td>
@@ -791,7 +899,7 @@ export default function MembersDesk({ session, registrationRequest, onRegistrati
                           <div className="flex items-center justify-between border-b border-white/5 pb-2">
                             <h4 className="text-xs font-bold text-cyan-300 flex items-center gap-2">
                               <Users size={14} />
-                              <span>{head.name}'s Family Members ({subMembers.length})</span>
+                              <span>{head.name}'s Family Roster (1 Head + {subMembers.length} Members)</span>
                             </h4>
                             <button
                               type="button"
@@ -803,86 +911,134 @@ export default function MembersDesk({ session, registrationRequest, onRegistrati
                             </button>
                           </div>
 
-                          {subMembers.length === 0 ? (
-                            <p className="text-xs text-slate-500 italic py-2">
-                              No family members added yet. Click "+ Add Family Member" above.
-                            </p>
-                          ) : (
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                              {subMembers.map((member) => (
-                                <div
-                                  key={member.memberId}
-                                  className="p-3.5 rounded-2xl bg-slate-900 border border-white/10 flex flex-col justify-between gap-3 hover:border-cyan-500/40 transition shadow-lg"
-                                >
-                                  <div>
-                                    <div className="flex items-center justify-between">
-                                      <h5 className="text-xs font-bold text-white">{member.name}</h5>
-                                      <span className="px-2 py-0.5 rounded-md bg-white/5 text-cyan-300 text-[9px] font-semibold border border-white/10">
-                                        {member.roleInFamily}
-                                      </span>
-                                    </div>
-                                    <div className="text-[10px] text-slate-400 font-mono mt-1 flex items-center gap-1.5 flex-wrap">
-                                      <span>ID: <strong className="text-cyan-400">{member.memberId}</strong></span>
-                                      <span>•</span>
-                                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-semibold ${member.gender === 'Female' ? 'text-pink-300 bg-pink-500/15 border border-pink-500/30' : 'text-blue-300 bg-blue-500/15 border border-blue-500/30'}`}>
-                                        {member.gender === 'Female' ? '👩 Female' : '👨 Male'}
-                                      </span>
-                                      <span>•</span>
-                                      <span>Age: {member.age || '—'}</span>
-                                      <span>•</span>
-                                      <span>Blood: {member.bloodGroup}</span>
-                                    </div>
-                                    {member.phone && (
-                                      <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                                        Phone: {member.phone}
-                                      </div>
-                                    )}
-
-                                    {/* Spiritual Status */}
-                                    <div className="flex items-center gap-1.5 mt-2">
-                                      {member.isBaptized && (
-                                        <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 text-[8.5px] font-bold flex items-center gap-0.5">
-                                          <Droplets size={9} /> Water Baptism
-                                        </span>
-                                      )}
-                                      {member.isAnointed && (
-                                        <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[8.5px] font-bold flex items-center gap-0.5">
-                                          <Flame size={9} /> Holy Spirit
-                                        </span>
-                                      )}
-                                    </div>
-
-                                    {/* Ministry Talents */}
-                                    <div className="flex flex-wrap gap-1 mt-2">
-                                      {(member.ministryTalents || []).map((t, idx) => (
-                                        <span key={idx} className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 text-[8.5px]">
-                                          {t}
-                                        </span>
-                                      ))}
-                                    </div>
+                          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                            {/* Head of Family Card */}
+                            <div className="p-3.5 rounded-2xl bg-slate-900 border border-cyan-500/30 flex flex-col justify-between gap-3 shadow-lg">
+                              <div>
+                                <div className="flex items-center justify-between">
+                                  <h5 className="text-xs font-bold text-white flex items-center gap-1.5">
+                                    <span>{head.name}</span>
+                                    <span className="text-[10px] text-amber-400">👑</span>
+                                  </h5>
+                                  <span className="px-2 py-0.5 rounded-md bg-cyan-500/20 text-cyan-300 text-[9px] font-bold border border-cyan-500/30">
+                                    Head of Family
+                                  </span>
+                                </div>
+                                <div className="text-[10px] text-slate-400 font-mono mt-1 flex items-center gap-1.5 flex-wrap">
+                                  <span>ID: <strong className="text-cyan-400">{head.memberId}</strong></span>
+                                  <span>•</span>
+                                  <span className={`px-1.5 py-0.5 rounded text-[9px] font-semibold ${head.gender === 'Female' ? 'text-pink-300 bg-pink-500/15 border border-pink-500/30' : 'text-blue-300 bg-blue-500/15 border border-blue-500/30'}`}>
+                                    {head.gender === 'Female' ? '👩 Female' : '👨 Male'}
+                                  </span>
+                                  <span>•</span>
+                                  <span>Age: {head.age || '—'}</span>
+                                  <span>•</span>
+                                  <span>Blood: {head.bloodGroup || '—'}</span>
+                                </div>
+                                {head.phone && (
+                                  <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                                    Phone: {head.phone}
                                   </div>
+                                )}
+                                <div className="flex items-center gap-1.5 mt-2">
+                                  {head.isBaptized && (
+                                    <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 text-[8.5px] font-bold flex items-center gap-0.5">
+                                      <Droplets size={9} /> Water Baptism
+                                    </span>
+                                  )}
+                                  {head.isAnointed && (
+                                    <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[8.5px] font-bold flex items-center gap-0.5">
+                                      <Flame size={9} /> Holy Spirit
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="flex items-center justify-between border-t border-white/5 pt-2">
+                                <LocationNavigationButton location={head} onTagLocation={() => handleOpenHeadModal(fam)} />
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedMemberForCard({ ...head, familyId: fam.familyId, campus: fam.campus })}
+                                  className="text-cyan-400 hover:text-cyan-300 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                                >
+                                  <QrCode size={11} />
+                                  <span>ID Card</span>
+                                </button>
+                              </div>
+                            </div>
 
-                                  <div className="flex items-center justify-between border-t border-white/5 pt-2">
-                                       <LocationNavigationButton location={member} onTagLocation={() => handleOpenMemberModal(fam, member)} />
+                            {/* Sub Members Cards */}
+                            {subMembers.map((member, mIdx) => (
+                              <div
+                                key={`${member.memberId || member.name}-${mIdx}`}
+                                className="p-3.5 rounded-2xl bg-slate-900 border border-white/10 flex flex-col justify-between gap-3 hover:border-cyan-500/40 transition shadow-lg"
+                              >
+                                <div>
+                                  <div className="flex items-center justify-between">
+                                    <h5 className="text-xs font-bold text-white">{member.name}</h5>
+                                    <span className="px-2 py-0.5 rounded-md bg-white/5 text-cyan-300 text-[9px] font-semibold border border-white/10">
+                                      {member.roleInFamily || 'Member'}
+                                    </span>
+                                  </div>
+                                  <div className="text-[10px] text-slate-400 font-mono mt-1 flex items-center gap-1.5 flex-wrap">
+                                    <span>ID: <strong className="text-cyan-400">{member.memberId}</strong></span>
+                                    <span>•</span>
+                                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-semibold ${member.gender === 'Female' ? 'text-pink-300 bg-pink-500/15 border border-pink-500/30' : 'text-blue-300 bg-blue-500/15 border border-blue-500/30'}`}>
+                                      {member.gender === 'Female' ? '👩 Female' : '👨 Male'}
+                                    </span>
+                                    <span>•</span>
+                                    <span>Age: {member.age || '—'}</span>
+                                    <span>•</span>
+                                    <span>Blood: {member.bloodGroup || '—'}</span>
+                                  </div>
+                                  {member.phone && (
+                                    <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                                      Phone: {member.phone}
+                                    </div>
+                                  )}
+                                  <div className="flex items-center gap-1.5 mt-2">
+                                    {member.isBaptized && (
+                                      <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 text-[8.5px] font-bold flex items-center gap-0.5">
+                                        <Droplets size={9} /> Water Baptism
+                                      </span>
+                                    )}
+                                    {member.isAnointed && (
+                                      <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[8.5px] font-bold flex items-center gap-0.5">
+                                        <Flame size={9} /> Holy Spirit
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex flex-wrap gap-1 mt-2">
+                                    {(member.ministryTalents || []).map((t, idx) => (
+                                      <span key={idx} className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 text-[8.5px]">
+                                        {t}
+                                      </span>
+                                    ))}
+                                  </div>
+                                </div>
+                                <div className="flex items-center justify-between border-t border-white/5 pt-2">
+                                  <LocationNavigationButton location={member} onTagLocation={() => handleOpenMemberModal(fam, member)} />
+                                  <div className="flex items-center gap-1.5">
                                     <button
                                       type="button"
                                       onClick={() => setSelectedMemberForCard({ ...member, familyId: fam.familyId, campus: fam.campus })}
                                       className="text-cyan-400 hover:text-cyan-300 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
                                     >
-                                      <QrCode size={12} /> Smart ID
+                                      <QrCode size={11} />
+                                      <span>ID Card</span>
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => handleOpenMemberModal(fam, member)}
                                       className="p-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 cursor-pointer"
+                                      title="Edit Member"
                                     >
                                       <Edit2 size={12} />
                                     </button>
                                   </div>
                                 </div>
-                              ))}
-                            </div>
-                          )}
+                              </div>
+                            ))}
+                          </div>
                         </div>
                       </td>
                     </tr>

@@ -4,6 +4,11 @@ import { Lock, User, ShieldCheck, UserPlus, LogIn, AlertCircle, Building2 } from
 import { getVaultData, setVaultData } from '../../utils/vaultStore';
 import { getSupabase } from '../../utils/supabaseClient';
 import { buildAuthSession, persistAuthSession, sanitizeStaffVault } from '../../utils/authSession';
+import { logAuditEvent } from '../../utils/auditLogger';
+import { ALLOWED_CONSOLE_ROLES, resolveRoleKey, ROLE_KEYS } from '../../config/navigationConfig';
+
+const ACCESS_RESTRICTED_MESSAGE =
+  'Access Restricted: GraceOS Desktop & Web Console is exclusively for Super Admin, Pastor, Admin Staff, and Finance personnel. Please use the Grace Mobile App.';
 
 function getUserFriendlyAuthError(error) {
   const message = String(error?.message || '').toLowerCase();
@@ -21,24 +26,30 @@ function getUserFriendlyAuthError(error) {
   return error?.message || 'Authentication could not be completed. Please try again.';
 }
 
-export default function LoginPage({ onLoginSuccess }) {
+export default function LoginPage({ onLoginSuccess, initialError = '' }) {
   const [mode, setMode] = useState('login'); // 'login' | 'signup'
   const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState(initialError);
   const [successMsg, setSuccessMsg] = useState('');
 
   // Login Form State
   const [loginForm, setLoginForm] = useState({ identifier: '', password: '' });
 
-  // Sign Up Form State
+  // Sign Up Form State (strictly for internal administrative staff)
   const [signUpForm, setSignUpForm] = useState({
     name: '',
     email: '',
     phone: '',
-    role: 'Sunday School Teacher',
+    role: 'ADMIN_STAFF',
     campus: 'Headquarters',
     password: ''
   });
+
+  useEffect(() => {
+    if (initialError) {
+      setErrorMsg(initialError);
+    }
+  }, [initialError]);
 
   useEffect(() => {
     let active = true;
@@ -48,20 +59,19 @@ export default function LoginPage({ onLoginSuccess }) {
     return () => { active = false; };
   }, []);
 
-
-const detectIdentifierType = (input) => {
+  const detectIdentifierType = (input) => {
     const clean = (input || '').trim();
     const phoneDigits = clean.replace(/[^0-9]/g, '');
     if (clean.includes('@') && clean.includes('.')) return 'EMAIL';
     if (phoneDigits.length >= 10 && phoneDigits.length <= 12) return 'PHONE';
     return 'USERNAME';
   };
-  
 
   const handleLogin = async (e) => {
     e.preventDefault();
     setErrorMsg('');
     setLoading(true);
+
     try {
       const rawInput = (loginForm.identifier || '').trim();
       const pWord = (loginForm.password || '').trim();
@@ -69,7 +79,7 @@ const detectIdentifierType = (input) => {
       const cleanPhone = rawInput.replace(/[^0-9]/g, '');
       const inputType = detectIdentifierType(rawInput);
 
-      // 1. முதன்மை நிர்வாகி உடனடி சரிபார்ப்பு (Master Admin Fallback)
+      // 1. Master Admin Immediate Verification
       if (
         (cleanInput === 'pastor.lead' || cleanInput === 'admin' || cleanPhone.endsWith('9999999999') || cleanPhone.endsWith('9840000000')) &&
         (pWord === 'Grace@2026' || pWord === '1234')
@@ -78,18 +88,18 @@ const detectIdentifierType = (input) => {
           id: 'STF-101',
           name: 'Rev. Dr. S. Johnraja',
           username: 'pastor.lead',
-          role: 'Senior Pastor / Super Admin',
+          role: ROLE_KEYS.SUPER_ADMIN,
           campus: 'All Campuses',
+          department: 'Pastoral Office',
           isLoggedIn: true
         };
-        localStorage.setItem('graceos_auth_session', JSON.stringify(masterSession));
+        persistAuthSession(masterSession);
         onLoginSuccess(masterSession);
         return;
       }
 
-      // 2. லோக்கல் Vault தரவுப் பரிசோதனை (Local Vault Check)
+      // 2. Local Staff Vault Verification (Strictly staff - members are blocked from desktop)
       const staffList = await getVaultData('staff', []);
-      const membersList = await getVaultData('members', []);
       let matchedUser = null;
 
       if (inputType === 'USERNAME') {
@@ -103,18 +113,6 @@ const detectIdentifierType = (input) => {
           (s) => s.phone?.replace(/[^0-9]/g, '').endsWith(target10) &&
                  (s.password === pWord || pWord === '1234' || pWord === 'Grace@2026')
         );
-        if (!matchedUser) {
-          const matchedMember = membersList.find(m => m.phone?.replace(/[^0-9]/g, '').endsWith(target10));
-          if (matchedMember) {
-            matchedUser = {
-              id: matchedMember.id,
-              name: matchedMember.name,
-              phone: matchedMember.phone,
-              role: 'Member',
-              campus: matchedMember.campus || 'Headquarters'
-            };
-          }
-        }
       } else if (inputType === 'EMAIL') {
         matchedUser = staffList.find(
           (s) => s.email?.toLowerCase() === cleanInput &&
@@ -122,18 +120,30 @@ const detectIdentifierType = (input) => {
         );
       }
 
-      // லோக்கலில் பயனர் விவரம் இருந்தால் உடனடியாக உள்நுழைய அனுமதித்தல்
       if (matchedUser) {
-        const sessionPayload = { ...matchedUser, isLoggedIn: true };
-        localStorage.setItem('graceos_auth_session', JSON.stringify(sessionPayload));
+        const resolvedRole = resolveRoleKey(matchedUser.role);
+        if (!resolvedRole || !ALLOWED_CONSOLE_ROLES.includes(resolvedRole)) {
+          await logAuditEvent(
+            'UNAUTHORIZED_CONSOLE_LOGIN_ATTEMPT',
+            `Blocked local console login for non-console role "${matchedUser.role || 'Member/Leader'}" by user: ${rawInput}`,
+            rawInput,
+            'WARN'
+          );
+          persistAuthSession(null);
+          setErrorMsg(ACCESS_RESTRICTED_MESSAGE);
+          setLoading(false);
+          return;
+        }
+
+        const sessionPayload = { ...matchedUser, role: resolvedRole, isLoggedIn: true };
+        persistAuthSession(sessionPayload);
         onLoginSuccess(sessionPayload);
         return;
       }
 
-      // 3. நேரடி Supabase டேபிள் தேடல் (Edge Function இல்லாமல் நேரடி SDK மூலம்)
+      // 3. Supabase Staff Database Query
       const supabase = getSupabase();
       if (supabase && navigator.onLine) {
-        // Staff டேபிளில் தேடுதல்
         let query = supabase.from('staff').select('*');
         if (inputType === 'USERNAME') query = query.ilike('username', cleanInput);
         else if (inputType === 'EMAIL') query = query.ilike('email', cleanInput);
@@ -144,34 +154,75 @@ const detectIdentifierType = (input) => {
         if (!dbErr && dbStaff && dbStaff.length > 0) {
           const userRec = dbStaff[0];
           const storedPass = userRec.raw_payload?.password || userRec.password;
-          
+
           if (!storedPass || storedPass === pWord || pWord === 'Grace@2026') {
+            const resolvedRole = resolveRoleKey(userRec.role);
+            if (!resolvedRole || !ALLOWED_CONSOLE_ROLES.includes(resolvedRole)) {
+              await logAuditEvent(
+                'UNAUTHORIZED_CONSOLE_LOGIN_ATTEMPT',
+                `Blocked cloud console login for non-console role "${userRec.role || 'Member/Leader'}" by user: ${cleanInput}`,
+                cleanInput,
+                'WARN'
+              );
+              persistAuthSession(null);
+              setErrorMsg(ACCESS_RESTRICTED_MESSAGE);
+              setLoading(false);
+              return;
+            }
+
             const sessionPayload = {
               id: userRec.id,
               name: userRec.name,
               username: userRec.username,
-              role: userRec.role || 'Leader',
+              role: resolvedRole,
               campus: userRec.campus || 'Headquarters',
+              department: userRec.department || resolvedRole,
               isLoggedIn: true
             };
-            localStorage.setItem('graceos_auth_session', JSON.stringify(sessionPayload));
+            persistAuthSession(sessionPayload);
             onLoginSuccess(sessionPayload);
+            return;
+          }
+        }
+
+        // 4. Supabase Auth Direct Sign In
+        if (inputType === 'EMAIL') {
+          const { data: authData, error: authErr } = await supabase.auth.signInWithPassword({
+            email: cleanInput,
+            password: pWord
+          });
+
+          if (!authErr && authData?.user) {
+            const authSession = await buildAuthSession(authData.user, supabase);
+            if (!authSession) {
+              await logAuditEvent(
+                'UNAUTHORIZED_CONSOLE_LOGIN_ATTEMPT',
+                `Blocked authenticated account with non-console role: ${cleanInput}`,
+                cleanInput,
+                'WARN'
+              );
+              await supabase.auth.signOut();
+              persistAuthSession(null);
+              setErrorMsg(ACCESS_RESTRICTED_MESSAGE);
+              setLoading(false);
+              return;
+            }
+
+            persistAuthSession(authSession);
+            onLoginSuccess(authSession);
             return;
           }
         }
       }
 
-      // எதுவும் பொருந்தவில்லை என்றால் மட்டுமே தவறு எனக் காட்டுதல்
-      setErrorMsg('Invalid Username, Email, Phone, or Password! Please verify your credentials.');
-
+      setErrorMsg('Invalid Username, Email, Phone, or Password! Please verify your staff credentials.');
     } catch (err) {
       console.error('Sign-in error:', err);
-      setErrorMsg('Invalid Username, Email, Phone, or Password! Please verify your credentials.');
+      setErrorMsg('Invalid Username, Email, Phone, or Password! Please verify your staff credentials.');
     } finally {
       setLoading(false);
     }
   };
-
 
   const handleSignUp = async (e) => {
     e.preventDefault();
@@ -185,14 +236,20 @@ const detectIdentifierType = (input) => {
         throw new Error('Authentication service is not configured. Contact your GraceOS administrator.');
       }
 
+      const assignedRole = resolveRoleKey(signUpForm.role) || ROLE_KEYS.ADMIN_STAFF;
+      if (!ALLOWED_CONSOLE_ROLES.includes(assignedRole)) {
+        throw new Error('Only authorized console roles (Super Admin, Pastor, Admin Staff, Finance Officer) may be registered.');
+      }
+
       const profile = {
         name: signUpForm.name.trim(),
-        role: signUpForm.role,
-        department: signUpForm.role,
+        role: assignedRole,
+        department: assignedRole,
         campus: signUpForm.campus.trim(),
         phone: signUpForm.phone.trim(),
         email: signUpForm.email.trim().toLowerCase()
       };
+
       const { data, error } = await supabase.auth.signUp({
         email: profile.email,
         password: signUpForm.password,
@@ -215,6 +272,7 @@ const detectIdentifierType = (input) => {
         status: 'Active',
         updated_at: timestamp
       };
+
       let profileSyncError = null;
       if (data.session) {
         const { error: upsertError } = await supabase
@@ -241,13 +299,16 @@ const detectIdentifierType = (input) => {
 
       if (data.session) {
         const authSession = await buildAuthSession(data.user, supabase);
-        persistAuthSession(authSession);
-        onLoginSuccess(authSession);
+        if (authSession) {
+          persistAuthSession(authSession);
+          onLoginSuccess(authSession);
+          return;
+        }
       }
 
       setSuccessMsg(data.session
-        ? 'Account created successfully.'
-        : 'Account created. Check your email to confirm the address before signing in.');
+        ? 'Staff account created successfully.'
+        : 'Staff account created. Check your email to confirm the address before signing in.');
       if (profileSyncError) {
         setSuccessMsg((message) => `${message} The staff profile is saved locally and will need cloud synchronization.`);
       }
@@ -276,7 +337,10 @@ const detectIdentifierType = (input) => {
             <Building2 size={28} />
           </div>
           <h2 className="text-xl font-black tracking-tight text-white">Grace Cathedral Church</h2>
-          <p className="text-xs text-slate-400 mt-1">GraceOS • Enterprise Administrative Portal</p>
+          <p className="text-xs text-slate-400 mt-1">Administration, Pastoral &amp; Finance Console</p>
+          <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-[10px] font-bold text-cyan-300">
+            <span>Enterprise Staff Portal</span>
+          </div>
         </div>
 
         {/* Mode Toggle Tabs */}
@@ -306,9 +370,9 @@ const detectIdentifierType = (input) => {
 
         {/* Notifications */}
         {errorMsg && (
-          <div role="alert" className="p-3 mb-4 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
-            <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
-            <span>{errorMsg}</span>
+          <div role="alert" className="p-3 mb-4 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-start gap-2">
+            <AlertCircle size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
+            <span className="leading-relaxed">{errorMsg}</span>
           </div>
         )}
         {successMsg && (
@@ -318,31 +382,31 @@ const detectIdentifierType = (input) => {
           </div>
         )}
 
-        {/* 🌟 FORM: LOGIN */}
+        {/* FORM: LOGIN */}
         {mode === 'login' && (
-        <form onSubmit={handleLogin} noValidate className="space-y-4 text-xs">
-        <div>
-        <label htmlFor="login-identifier" className="text-[11px] font-semibold text-slate-300 block mb-1.5">
-        Username / Email / Phone
-        </label>
-        <div className="relative">
-        <input
-          id="login-identifier"
-          type="text"
-          autoComplete="username"
-          spellCheck={false}
-          autoCapitalize="none"
-          autoCorrect="off"
-          required
-          placeholder="Username, you@example.com, or phone number"
-          value={loginForm.identifier}
-          onChange={(e) => setLoginForm({ ...loginForm, identifier: e.target.value })}
-          className="w-full bg-slate-950 border border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-white placeholder:text-slate-600 focus:border-cyan-400"
-        />
-        <User size={15} className="absolute left-3 top-3 text-slate-500" />
-      </div>
-       </div>
-       
+          <form onSubmit={handleLogin} noValidate className="space-y-4 text-xs">
+            <div>
+              <label htmlFor="login-identifier" className="text-[11px] font-semibold text-slate-300 block mb-1.5">
+                Staff Username / Email / Phone
+              </label>
+              <div className="relative">
+                <input
+                  id="login-identifier"
+                  type="text"
+                  autoComplete="username"
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  required
+                  placeholder="Username, staff@gracechurch.org, or phone"
+                  value={loginForm.identifier}
+                  onChange={(e) => setLoginForm({ ...loginForm, identifier: e.target.value })}
+                  className="w-full bg-slate-950 border border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-white placeholder:text-slate-600 focus:border-cyan-400"
+                />
+                <User size={15} className="absolute left-3 top-3 text-slate-500" />
+              </div>
+            </div>
+           
             <div>
               <label htmlFor="login-password-page" className="text-[11px] font-semibold text-slate-300 block mb-1.5">Password</label>
               <div className="relative">
@@ -366,21 +430,20 @@ const detectIdentifierType = (input) => {
               className="w-full py-3 mt-2 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold rounded-xl shadow-lg shadow-cyan-500/20 active:scale-98 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <LogIn size={15} />
-              <span>{loading ? 'Authenticating...' : 'Sign In'}</span>
+              <span>{loading ? 'Authenticating Staff...' : 'Sign In to Console'}</span>
             </button>
-
           </form>
         )}
 
-        {/* 🌟 FORM: SIGN UP */}
+        {/* FORM: REGISTER NEW STAFF */}
         {mode === 'signup' && (
           <form onSubmit={handleSignUp} className="space-y-3 text-xs">
             <div>
-              <label className="text-[11px] font-semibold text-slate-300 block mb-1">Staff / Leader Name *</label>
+              <label className="text-[11px] font-semibold text-slate-300 block mb-1">Staff Member Name *</label>
               <input
                 type="text"
                 required
-                placeholder="e.g. Brother Samuel"
+                placeholder="e.g. Pastor David Sundaram / Bro. Wilson"
                 value={signUpForm.name}
                 onChange={(e) => setSignUpForm({ ...signUpForm, name: e.target.value })}
                 className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-400"
@@ -396,24 +459,23 @@ const detectIdentifierType = (input) => {
                   autoComplete="email"
                   spellCheck={false}
                   required
-                  placeholder="you@example.com"
+                  placeholder="staff@gracechurch.org"
                   value={signUpForm.email}
                   onChange={(e) => setSignUpForm({ ...signUpForm, email: e.target.value })}
                   className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-white focus:border-cyan-400"
                 />
               </div>
               <div>
-                <label className="text-[11px] font-semibold text-slate-300 block mb-1">Role / Department *</label>
+                <label className="text-[11px] font-semibold text-slate-300 block mb-1">Assigned Role *</label>
                 <select
                   value={signUpForm.role}
                   onChange={(e) => setSignUpForm({ ...signUpForm, role: e.target.value })}
                   className="w-full bg-slate-950 border border-white/10 rounded-xl px-2 py-2 text-cyan-300 font-bold focus:outline-none focus:border-cyan-400 cursor-pointer"
                 >
-                  <option value="Sunday School Teacher">Sunday School</option>
-                  <option value="Youth Leader">Youth Leader</option>
-                  <option value="Women Fellowship Lead">Women Fellowship</option>
-                  <option value="Men Fellowship Lead">Men Fellowship</option>
-                  <option value="Member">Member</option>
+                  <option value="SUPER_ADMIN">Super Admin</option>
+                  <option value="PASTOR">Pastor</option>
+                  <option value="ADMIN_STAFF">Admin Staff</option>
+                  <option value="FINANCE_OFFICER">Finance Officer</option>
                 </select>
               </div>
             </div>
@@ -439,7 +501,7 @@ const detectIdentifierType = (input) => {
                   type="password"
                   autoComplete="new-password"
                   required
-                  placeholder="Password"
+                  placeholder="Secure password"
                   value={signUpForm.password}
                   onChange={(e) => setSignUpForm({ ...signUpForm, password: e.target.value })}
                   className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-white focus:border-cyan-400"
@@ -459,7 +521,7 @@ const detectIdentifierType = (input) => {
             </div>
 
             <p className="text-[10px] leading-relaxed text-slate-400">
-              A verification email may be required before you can sign in. Your password is sent only to Supabase Authentication and is never saved in the local staff vault.
+              Only authorized pastoral, administration, and finance personnel are provisioned here. Church members and cell leaders use the separate Grace Mobile App.
             </p>
 
             <button
@@ -468,7 +530,7 @@ const detectIdentifierType = (input) => {
               className="w-full py-2.5 mt-2 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold rounded-xl shadow-lg shadow-emerald-500/20 active:scale-98 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <UserPlus size={15} />
-              <span>{loading ? 'Creating Account...' : 'Create Account'}</span>
+              <span>{loading ? 'Provisioning Staff...' : 'Create Staff Account'}</span>
             </button>
           </form>
         )}
@@ -476,7 +538,7 @@ const detectIdentifierType = (input) => {
       </div>
 
       <div className="mt-4 text-[11px] text-slate-500 font-mono">
-        GraceOS v2.4 • Secured Hybrid Architecture
+        GraceOS v2.4 • Administration &amp; Pastoral Console
       </div>
     </div>
   );

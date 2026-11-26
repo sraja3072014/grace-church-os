@@ -42,8 +42,10 @@ import AuditTrailViewerDesk from './AuditTrailViewerDesk';
 import AdvancedBackupCloudHub from './system/AdvancedBackupCloudHub';
 import LocalVaultDriveTab from './system/LocalVaultDriveTab';
 import BackupDatabaseTab from './system/BackupDatabaseTab';
+import SupportHelpBook from './SupportHelpBook';
 import { writeVaultConfig, clearVaultConfig } from '../../utils/vaultConfigManager';
 import { initSupabaseFromVault } from '../../utils/supabaseClient';
+import { canAccessSettingsSubTab } from '../../config/navigationConfig';
 
 // Inline Land, Lease & Trust Vault Component
 function LandLeaseVaultSection() {
@@ -390,7 +392,7 @@ export default function SettingsHub({ session, initialSubTab = 'main_church' }) 
     session?.role === 'PASTOR' || 
     session?.username?.toLowerCase().includes('pastor');
 
-  const navigationGroups = [
+  const rawNavigationGroups = [
     {
       group: 'Church Administration',
       items: [
@@ -434,9 +436,26 @@ export default function SettingsHub({ session, initialSubTab = 'main_church' }) 
         { id: 'vault_drive', label: 'Local Drive Vault', icon: HardDrive },
         { id: 'advanced_backup_cloud', label: 'Advanced Backup & Cloud Hub', icon: Cloud },
         { id: 'advanced_cfg', label: 'Advanced Engine Setup', icon: Sliders },
+        { id: 'support_help', label: 'Support & Help Book', icon: BookOpen },
       ]
     }
   ];
+
+  const navigationGroups = rawNavigationGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => canAccessSettingsSubTab(session?.role, item.id))
+    }))
+    .filter((group) => group.items.length > 0);
+
+  useEffect(() => {
+    if (!canAccessSettingsSubTab(session?.role, activeTab)) {
+      const firstAvailable = navigationGroups[0]?.items[0]?.id;
+      if (firstAvailable) {
+        setActiveTab(firstAvailable);
+      }
+    }
+  }, [activeTab, session?.role, navigationGroups]);
 
   return (
     <div className="flex h-full gap-5 select-none overflow-hidden text-slate-100 relative">
@@ -515,6 +534,7 @@ export default function SettingsHub({ session, initialSubTab = 'main_church' }) 
 {activeTab === 'vault_drive' && <LocalVaultDriveTab />}
 {activeTab === 'advanced_backup_cloud' && <AdvancedBackupCloudHub onTriggerSuccess={triggerSuccess} />}
 {activeTab === 'advanced_cfg' && <AdvancedSettingsTab />}
+{activeTab === 'support_help' && <SupportHelpBook />}
         </div>
       </div>
 

@@ -1,4 +1,6 @@
+// src/utils/authSession.js
 import { getVaultData, setVaultData } from './vaultStore';
+import { ALLOWED_CONSOLE_ROLES, resolveRoleKey, ROLE_KEYS } from '../config/navigationConfig';
 
 export function sanitizeStaffRecords(staffRecords) {
   return (Array.isArray(staffRecords) ? staffRecords : []).map((staff) => {
@@ -35,53 +37,44 @@ export async function buildAuthSession(authUser, supabase) {
   const trustedAppRole = typeof authUser.app_metadata?.role === 'string'
     ? authUser.app_metadata.role.trim()
     : '';
-  const normalizedTrustedRole = trustedAppRole.toLowerCase();
-  const isTrustedAdminRole = [
-    'admin',
-    'pastor',
-    'senior pastor / super admin'
-  ].includes(normalizedTrustedRole);
-  const selfAssignedRoles = new Set([
-    'Sunday School Teacher',
-    'Youth Leader',
-    'Women Fellowship Lead',
-    'Men Fellowship Lead',
-    'Member'
-  ]);
-  const selfAssignedRole = selfAssignedRoles.has(metadata.role) ? metadata.role : '';
-  let staffProfile = null;
-  const { data, error } = await supabase
-    .from('staff')
-    .select('name, role, department, campus, phone, username')
-    .eq('id', authUser.id)
-    .maybeSingle();
 
-  if (error) {
-    console.warn('[Auth] Could not load the staff profile:', error.message);
-  } else {
-    staffProfile = data;
+  let staffProfile = null;
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('staff')
+      .select('name, role, department, campus, phone, username')
+      .eq('id', authUser.id)
+      .maybeSingle();
+
+    if (error) {
+      console.warn('[Auth] Could not load the staff profile:', error.message);
+    } else {
+      staffProfile = data;
+    }
   }
 
-  const profileRole = staffProfile?.role || '';
-  const normalizedProfileRole = String(profileRole).trim().toLowerCase();
-  const isUntrustedAdminRole = normalizedProfileRole === 'admin'
-    || normalizedProfileRole === 'pastor'
-    || normalizedProfileRole.includes('senior pastor')
-    || normalizedProfileRole.includes('super admin');
+  // Evaluate candidate role strictly against the 4 console roles
+  const candidateRole = trustedAppRole || staffProfile?.role || metadata.role || '';
+  const resolvedRole = resolveRoleKey(candidateRole);
+
+  // Reject immediately if the role is MEMBER, LEADER, or any non-console role
+  if (!resolvedRole || !ALLOWED_CONSOLE_ROLES.includes(resolvedRole)) {
+    console.warn('[Auth Security] Non-console role rejected during session build:', candidateRole);
+    return null;
+  }
 
   return {
     id: authUser.id,
     authUserId: authUser.id,
     email: authUser.email || '',
     username: staffProfile?.username || metadata.username || authUser.email || '',
-    name: staffProfile?.name || metadata.name || authUser.email || 'GraceOS User',
-    role: isTrustedAdminRole
-      ? 'Senior Pastor / Super Admin'
-      : (trustedAppRole || (isUntrustedAdminRole ? '' : profileRole) || selfAssignedRole),
-    department: staffProfile?.department || metadata.department || selfAssignedRole,
+    name: staffProfile?.name || metadata.name || authUser.email || 'GraceOS Staff',
+    role: resolvedRole, // strictly 'SUPER_ADMIN' | 'PASTOR' | 'ADMIN_STAFF' | 'FINANCE_OFFICER'
+    department: staffProfile?.department || metadata.department || resolvedRole,
     campus: staffProfile?.campus || metadata.campus || 'Headquarters',
     phone: staffProfile?.phone || metadata.phone || '',
-    activeCampus: staffProfile?.campus || metadata.campus || 'Headquarters'
+    activeCampus: staffProfile?.campus || metadata.campus || 'Headquarters',
+    isLoggedIn: true
   };
 }
 
@@ -92,7 +85,16 @@ export function persistAuthSession(session) {
     return;
   }
 
-  const { password, ...safeSession } = session;
+  const resolvedRole = resolveRoleKey(session.role);
+  if (!resolvedRole || !ALLOWED_CONSOLE_ROLES.includes(resolvedRole)) {
+    console.warn('[Auth Security] Rejected storing non-console session:', session.role);
+    localStorage.removeItem('graceos_auth_session');
+    localStorage.removeItem('graceos_session');
+    return;
+  }
+
+  const { password, passcode, ...safeSession } = session;
+  safeSession.role = resolvedRole;
   localStorage.setItem('graceos_auth_session', JSON.stringify(safeSession));
   localStorage.setItem('graceos_session', JSON.stringify(safeSession));
 }

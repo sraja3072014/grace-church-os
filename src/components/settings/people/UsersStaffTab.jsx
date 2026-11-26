@@ -5,64 +5,54 @@ import {
 } from 'lucide-react';
 import { getVaultData, setVaultData } from '../../../utils/vaultStore';
 import { sanitizeStaffRecords } from '../../../utils/authSession';
+import { resolveRoleKey, ROLE_KEYS } from '../../../config/navigationConfig';
 
 export default function UsersStaffTab() {
-  // Stable sample records aligned with the GraceOS 11-Core schema.
   const defaultStaff = [
     { 
       id: 'STF-101', 
       name: 'Rev. Dr. S. Johnraja', 
+      username: 'pastor.lead',
       email: 'pastor@gracechurch.org', 
       phone: '+91 98765 43210', 
-      role: 'Senior Pastor / Super Admin', 
+      role: 'SUPER_ADMIN', 
       campus: 'All Campuses', 
-      department: 'Pastoral Care',
+      department: 'Pastoral Office',
       status: 'Active' 
     },
     { 
       id: 'STF-102', 
-      name: 'Sister Mary', 
-      username: 'mary.sundayschool', 
-      email: 'sundayschool@gracechurch.org', 
+      name: 'Pastor David Sundaram', 
+      username: 'pastor.david', 
+      email: 'david@gracechurch.org', 
       phone: '+91 94433 11223', 
-      role: 'Sunday School Teacher', 
+      role: 'PASTOR', 
       campus: 'Headquarters', 
-      department: 'Children Ministry',
+      department: 'Pastoral Care',
       status: 'Active' 
     },
     { 
       id: 'STF-103', 
-      name: 'Brother Joshua', 
-      username: 'joshua.youth', 
-      email: 'youth@gracechurch.org', 
+      name: 'Sister Mary Grace', 
+      username: 'mary.admin', 
+      email: 'admin@gracechurch.org', 
       phone: '+91 91234 56789', 
-      role: 'Youth Leader', 
+      role: 'ADMIN_STAFF', 
       campus: 'Headquarters', 
-      department: 'Youth Ministry',
+      department: 'Church Operations',
       status: 'Active' 
     },
     { 
       id: 'STF-104', 
-      name: 'Sister Deborah', 
-      username: 'deborah.women', 
-      email: 'women@gracechurch.org', 
+      name: 'Bro. Wilson David', 
+      username: 'wilson.finance', 
+      email: 'finance@gracechurch.org', 
       phone: '+91 98401 22334', 
-      role: 'Women Fellowship Lead', 
+      role: 'FINANCE_OFFICER', 
       campus: 'Headquarters', 
-      department: 'Women Ministry',
+      department: 'Treasury & Accounts',
       status: 'Active' 
-    },
-    { 
-      id: 'STF-105', 
-      name: 'Brother Caleb', 
-      username: 'caleb.men', 
-      email: 'men@gracechurch.org', 
-      phone: '+91 98401 55667', 
-      role: 'Men Fellowship Lead', 
-      campus: 'Headquarters', 
-      department: 'Men Ministry',
-      status: 'Active' 
-    },
+    }
   ];
 
   const [users, setUsers] = useState([]);
@@ -73,8 +63,8 @@ export default function UsersStaffTab() {
     username: '', 
     email: '', 
     phone: '', 
-    role: 'Sunday School Teacher', 
-    department: 'Children Ministry',
+    role: 'ADMIN_STAFF', 
+    department: 'Church Operations',
     campus: 'Headquarters', 
     password: '' 
   });
@@ -103,8 +93,8 @@ export default function UsersStaffTab() {
       username: '', 
       email: '', 
       phone: '', 
-      role: 'Sunday School Teacher', 
-      department: 'Children Ministry',
+      role: 'ADMIN_STAFF', 
+      department: 'Church Operations',
       campus: 'Headquarters', 
       password: '' 
     });
@@ -113,7 +103,7 @@ export default function UsersStaffTab() {
 
   const handleOpenEdit = (user) => {
     setEditItem(user);
-    setForm({ ...user, password: '' });
+    setForm({ ...user, role: resolveRoleKey(user.role) || 'ADMIN_STAFF', password: '' });
     setModalOpen(true);
   };
 
@@ -122,7 +112,7 @@ export default function UsersStaffTab() {
       alert('The primary Senior Pastor / Super Admin account cannot be deleted.');
       return;
     }
-    if (!window.confirm('Are you sure you want to delete this staff or department account?')) return;
+    if (!window.confirm('Are you sure you want to delete this staff account?')) return;
     await sync(users.filter(u => u.id !== id));
   };
 
@@ -130,13 +120,52 @@ export default function UsersStaffTab() {
     e.preventDefault();
     if (!form.name || !form.username) return;
 
+    const normalizedRole = resolveRoleKey(form.role) || 'ADMIN_STAFF';
+    const updatedPayload = { ...form, role: normalizedRole };
+
     if (editItem) {
-      await sync(users.map(u => u.id === editItem.id ? { ...form, id: editItem.id, status: editItem.status } : u));
+      await sync(users.map(u => u.id === editItem.id ? { ...updatedPayload, id: editItem.id, status: editItem.status } : u));
     } else {
       const newId = `STF-${Date.now().toString().slice(-4)}`;
-      await sync([...users, { ...form, id: newId, status: 'Active' }]);
+      await sync([...users, { ...updatedPayload, id: newId, status: 'Active' }]);
     }
     setModalOpen(false);
+  };
+
+  const renderRoleBadge = (role) => {
+    const key = resolveRoleKey(role);
+    switch (key) {
+      case ROLE_KEYS.SUPER_ADMIN:
+        return (
+          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+            Super Admin
+          </span>
+        );
+      case ROLE_KEYS.PASTOR:
+        return (
+          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-500/15 text-blue-300 border border-blue-500/30">
+            Pastor
+          </span>
+        );
+      case ROLE_KEYS.ADMIN_STAFF:
+        return (
+          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+            Admin Staff
+          </span>
+        );
+      case ROLE_KEYS.FINANCE_OFFICER:
+        return (
+          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+            Finance Officer
+          </span>
+        );
+      default:
+        return (
+          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-500/15 text-slate-300 border border-slate-500/30">
+            {role}
+          </span>
+        );
+    }
   };
 
   return (
@@ -147,10 +176,10 @@ export default function UsersStaffTab() {
         <div>
           <h4 className="text-base font-bold text-white flex items-center gap-2">
             <Users size={18} className="text-cyan-400" />
-            <span>Staff &amp; Departmental Leaders ({users.length})</span>
+            <span>Console Staff &amp; Ministry Officers ({users.length})</span>
           </h4>
           <p className="text-xs text-slate-400 mt-0.5">
-            Staff members and leaders for Sunday School, Youth, Women’s Fellowship, and Men’s Fellowship.
+            Internal console credentials strictly for Super Admin, Pastor, Admin Staff, and Finance Officer.
           </p>
         </div>
         <button 
@@ -168,8 +197,8 @@ export default function UsersStaffTab() {
         <table className="w-full text-left text-xs">
           <thead className="bg-white/[0.04] text-slate-400 border-b border-white/[0.06] font-mono text-[11px] uppercase">
             <tr>
-              <th className="p-3.5">Assigned Leader</th>
-              <th className="p-3.5">Role &amp; Department</th>
+              <th className="p-3.5">Staff Officer</th>
+              <th className="p-3.5">Console Role</th>
               <th className="p-3.5">Campus</th>
               <th className="p-3.5">Contact Details</th>
               <th className="p-3.5">Status</th>
@@ -189,11 +218,9 @@ export default function UsersStaffTab() {
                   </div>
                 </td>
                 <td className="p-3.5">
-                  <span className="px-2.5 py-0.5 rounded-md text-[10px] font-semibold bg-cyan-500/10 text-cyan-300 border border-cyan-500/20 block w-fit">
-                    {user.role}
-                  </span>
-                  <span className="text-[10px] text-slate-400 block mt-0.5">
-                    {user.department || 'General'}
+                  {renderRoleBadge(user.role)}
+                  <span className="text-[10px] text-slate-400 block mt-1">
+                    {user.department || 'Operations'}
                   </span>
                 </td>
                 <td className="p-3.5 text-slate-300">
@@ -259,7 +286,7 @@ export default function UsersStaffTab() {
                 <input 
                   type="text" 
                   required
-                  placeholder="e.g. Sister Mary"
+                  placeholder="e.g. Pastor David Sundaram"
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-400"
@@ -272,28 +299,23 @@ export default function UsersStaffTab() {
                   <input 
                     type="text" 
                     required
-                    placeholder="mary.sundayschool"
+                    placeholder="pastor.david"
                     value={form.username}
                     onChange={(e) => setForm({ ...form, username: e.target.value })}
                     className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-400 font-mono"
                   />
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label className="text-[11px] font-semibold text-slate-300">Role</label>
+                  <label className="text-[11px] font-semibold text-slate-300">Console Role *</label>
                   <select 
                     value={form.role}
                     onChange={(e) => setForm({ ...form, role: e.target.value })}
                     className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-cyan-300 font-bold focus:outline-none focus:border-cyan-400 cursor-pointer"
                   >
-                    <option value="Associate Pastor">Associate Pastor</option>
-                    <option value="Administrator">Administrator</option>
-                    <option value="Accountant">Accountant</option>
-                    <option value="Sunday School Teacher">Sunday School Teacher</option>
-                    <option value="Youth Leader">Youth Leader</option>
-                    <option value="Women Fellowship Lead">Women Fellowship Lead</option>
-                    <option value="Men Fellowship Lead">Men Fellowship Lead</option>
-                    <option value="Media Coordinator">Media Coordinator</option>
-                    <option value="Usher / Greeter">Usher / Greeter</option>
+                    <option value="SUPER_ADMIN">Super Admin (Senior Pastor)</option>
+                    <option value="PASTOR">Pastor</option>
+                    <option value="ADMIN_STAFF">Admin Staff</option>
+                    <option value="FINANCE_OFFICER">Finance Officer</option>
                   </select>
                 </div>
               </div>
@@ -325,7 +347,7 @@ export default function UsersStaffTab() {
                 <label className="text-[11px] font-semibold text-slate-300">Email Address</label>
                 <input 
                   type="email" 
-                  placeholder="leader@gracechurch.org"
+                  placeholder="officer@gracechurch.org"
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                   className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-400"

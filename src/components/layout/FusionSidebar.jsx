@@ -56,7 +56,7 @@ export default function FusionSidebar({ activeTab, setActiveTab, session }) {
     { id: 'prayer', label: t('nav.prayer'), icon: HeartHandshake, color: 'from-rose-500 to-pink-600' },
     { id: 'events', label: t('nav.events'), icon: Calendar, color: 'from-amber-500 to-rose-600' },
     { id: 'livestream', label: t('nav.livestream'), icon: Radio, color: 'from-orange-500 to-amber-500' },
-    { id: 'finance', label: isPersonalGivingRole(session?.role) ? t('nav.myGiving') : t('nav.finance'), icon: DollarSign, color: 'from-emerald-400 to-teal-600' },
+    { id: 'finance', label: t('nav.finance'), icon: DollarSign, color: 'from-emerald-400 to-teal-600' },
     { id: 'broadcast', label: t('nav.broadcast'), icon: Megaphone, color: 'from-amber-500 to-orange-600', badge: 'SMS/WA' },
     { id: 'reports', label: t('nav.reports'), icon: BarChart3, color: 'from-orange-400 to-rose-500' },
     { id: 'settings', label: t('nav.settings'), icon: Settings, color: 'from-stone-400 to-stone-600' },
@@ -66,8 +66,7 @@ export default function FusionSidebar({ activeTab, setActiveTab, session }) {
   const filteredNavigation = menuItems.filter((item) => {
     const module = NAVIGATION_MODULES.find((entry) => entry.id === item.id);
     if (!module || (roleKey && !module.permittedRoles.includes(roleKey))) return false;
-    if (item.id === 'dashboard' || item.id === 'settings') return true;
-    if (item.id === 'finance' && isPersonalGivingRole(session?.role)) return true;
+    if (item.id === 'dashboard') return true;
     return !module.requiresModulePermission
       || checkModulePermission(session?.role, item.moduleKey || item.id);
   });

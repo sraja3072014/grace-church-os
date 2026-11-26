@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import ComprehensiveAuditReportsDesk from './ComprehensiveAuditReportsDesk';
 import ServiceDigestDesk from './ServiceDigestDesk';
+import DynamicCertificateStudio from './DynamicCertificateStudio';
 
 export default function ReportDashboard({ session }) {
   const [activeReportTab, setActiveReportTab] = useState('attendance');
@@ -397,59 +398,7 @@ export default function ReportDashboard({ session }) {
       {activeReportTab === 'digest' && <ServiceDigestDesk session={session} />}
 
       {activeReportTab === 'certificates' && (
-        <div className="space-y-4 pt-1">
-          <div className="win11-card p-4 rounded-2xl border border-white/10 flex justify-between items-center text-xs">
-            <span className="font-bold text-white uppercase tracking-wider">Official Church Certificates & Attestations</span>
-            <span className="text-indigo-400 font-mono font-bold">Print Ready A4 Standards</span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="win11-card p-5 rounded-2xl border border-white/10 space-y-3">
-              <div className="flex items-center gap-2 text-indigo-400 font-bold text-xs">
-                <Award size={18} />
-                <span>Water Baptism Certificate</span>
-              </div>
-              <p className="text-[11px] text-slate-400 leading-relaxed">Official sacrament certification with pastoral seal and scripture verse.</p>
-              <button
-                type="button"
-                onClick={() => handleOpenPreview('baptism', 'WATER BAPTISM SACRAMENT CERTIFICATE')}
-                className="w-full py-2 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 rounded-xl text-xs font-bold cursor-pointer transition"
-              >
-                Preview & Print
-              </button>
-            </div>
-
-            <div className="win11-card p-5 rounded-2xl border border-white/10 space-y-3">
-              <div className="flex items-center gap-2 text-rose-400 font-bold text-xs">
-                <Award size={18} />
-                <span>Child Dedication Certificate</span>
-              </div>
-              <p className="text-[11px] text-slate-400 leading-relaxed">Infant and child dedication blessing certificate for family records.</p>
-              <button
-                type="button"
-                onClick={() => handleOpenPreview('dedication', 'CHILD DEDICATION BLESSING CERTIFICATE')}
-                className="w-full py-2 bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/30 rounded-xl text-xs font-bold cursor-pointer transition"
-              >
-                Preview & Print
-              </button>
-            </div>
-
-            <div className="win11-card p-5 rounded-2xl border border-white/10 space-y-3">
-              <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs">
-                <Award size={18} />
-                <span>Pastoral Recommendation</span>
-              </div>
-              <p className="text-[11px] text-slate-400 leading-relaxed">Character reference and bona fide letter for employment or admissions.</p>
-              <button
-                type="button"
-                onClick={() => handleOpenPreview('recommendation', 'OFFICIAL PASTORAL RECOMMENDATION LETTER')}
-                className="w-full py-2 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 rounded-xl text-xs font-bold cursor-pointer transition"
-              >
-                Preview & Print
-              </button>
-            </div>
-          </div>
-        </div>
+        <DynamicCertificateStudio session={session} />
       )}
 
       {/* Live Document Preview & PDF Print Engine Modal */}

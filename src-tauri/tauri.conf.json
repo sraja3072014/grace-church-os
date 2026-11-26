@@ -1,28 +1,27 @@
-{
-  "productName": "GraceOS",
-  "version": "0.1.0",
-  "identifier": "com.graceos.churchmanagement",
-  "build": {
-    "beforeDevCommand": "npm run dev",
-    "devUrl": "http://localhost:3000",
-    "beforeBuildCommand": "npm run build",
-    "frontendDist": "../dist"
-  },
-  "app": {
-    "security": {
-      "csp": "default-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co http://localhost:* https://*; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:;"
-    },
-    "windows": [
-      {
-        "title": "GraceOS",
-        "width": 1280,
-        "height": 800,
-        "minWidth": 900,
-        "minHeight": 600,
-        "resizable": true,
-        "fullscreen": false
-      }
-    ]
-  }
+﻿{
+    "productName":  "GraceOS",
+    "version":  "0.1.0",
+    "identifier":  "com.graceos.churchmanagement",
+    "build":  {
+                  "beforeDevCommand":  "set ESBUILD_BINARY_PATH=node_modules\\@esbuild\\win32-x64\\esbuild.exe \u0026\u0026 npm run dev",
+                  "devUrl":  "http://localhost:3000",
+                  "beforeBuildCommand":  "set ESBUILD_BINARY_PATH=node_modules\\@esbuild\\win32-x64\\esbuild.exe \u0026\u0026 npm run build",
+                  "frontendDist":  "../dist"
+              },
+    "app":  {
+                "security":  {
+                                 "csp":  "default-src \u0027self\u0027; connect-src \u0027self\u0027 https://*.supabase.co wss://*.supabase.co http://localhost:* https://*; script-src \u0027self\u0027 \u0027unsafe-inline\u0027 \u0027unsafe-eval\u0027; style-src \u0027self\u0027 \u0027unsafe-inline\u0027; img-src \u0027self\u0027 data: blob: https:;"
+                             },
+                "windows":  [
+                                {
+                                    "title":  "GraceOS",
+                                    "width":  1280,
+                                    "height":  800,
+                                    "minWidth":  900,
+                                    "minHeight":  600,
+                                    "resizable":  true,
+                                    "fullscreen":  false
+                                }
+                            ]
+            }
 }
-    

@@ -2,12 +2,20 @@
 import React, { useState } from 'react';
 import { 
   Cloud, HardDrive, Cpu, Save, Plus, Edit2, Trash2, X, Check, 
-  Database, RefreshCw, WifiOff, ShieldCheck, KeyRound, Folder, Download, Upload, Activity, CheckCircle2, Server, FileJson, FileCode
+  Database, RefreshCw, WifiOff, ShieldCheck, KeyRound, Folder, Download, Upload, Activity, CheckCircle2, Server, FileJson, FileCode,
+  AlertTriangle, Wrench, Copy, ChevronDown, ChevronUp, Lock, Sparkles, CheckCircle
 } from 'lucide-react';
 import BackupDatabaseTab from './BackupDatabaseTab';
-import { syncLocalVaultToCloud } from '../../../utils/cloudSyncEngine';
+import { syncLocalVaultToCloud, executeBidirectionalSync } from '../../../utils/cloudSyncEngine';
 import { getSupabase, initSupabaseFromVault } from '../../../utils/supabaseClient';
 import { writeVaultConfig } from '../../../utils/vaultConfigManager';
+import { 
+  scanSupabaseSchemaHealth, 
+  provisionChurchCloudSchema, 
+  MASTER_CHURCH_SCHEMA_SQL, 
+  REQUIRED_CHURCH_TABLES 
+} from '../../../utils/supabaseAutoProvisioner';
+import { logAuditEvent } from '../../../utils/auditLogger';
 
 export default function AdvancedBackupCloudHub({ onTriggerSuccess }) {
   // Default tab can be 'local_sql' or 'supabase_cloud'
@@ -33,6 +41,15 @@ export default function AdvancedBackupCloudHub({ onTriggerSuccess }) {
   const [testStatus, setTestStatus] = useState(null);
   const [isTesting, setIsTesting] = useState(false);
   const [isSyncingLive, setIsSyncingLive] = useState(false);
+
+  // 1-Click Church Cloud Auto-Provisioner & Schema Health Scanner State
+  const [schemaHealth, setSchemaHealth] = useState(null);
+  const [isScanningHealth, setIsScanningHealth] = useState(false);
+  const [showAutoProvisioner, setShowAutoProvisioner] = useState(false);
+  const [managementToken, setManagementToken] = useState('');
+  const [isProvisioning, setIsProvisioning] = useState(false);
+  const [provisioningStep, setProvisioningStep] = useState('');
+  const [provisionError, setProvisionError] = useState('');
 
   // Free Cloud Providers List (Supabase, MongoDB Atlas, Cloudflare R2, Google Drive, AWS S3)
   const [cloudProviders, setCloudProviders] = useState(() => {
@@ -201,6 +218,115 @@ export default function AdvancedBackupCloudHub({ onTriggerSuccess }) {
       setTestStatus({ success: false, message: `இணைப்பு தோல்வி: ${err.message || 'Invalid API Key / URL'}` });
     } finally {
       setIsTesting(false);
+    }
+  };
+
+  const handleScanSchema = async () => {
+    const url = cloudConfig.supabaseUrl?.trim();
+    const key = cloudConfig.supabaseAnonKey?.trim();
+    if (!url || !key) {
+      showNotification('தயவுசெய்து Supabase URL மற்றும் Key உள்ளிடவும்!');
+      return;
+    }
+    setIsScanningHealth(true);
+    setProvisionError('');
+    try {
+      const result = await scanSupabaseSchemaHealth(url, key);
+      setSchemaHealth(result);
+      if (result.missingCount > 0) {
+        setShowAutoProvisioner(true);
+        showNotification(`Cloud Schema Scan: ${result.missingCount} tables missing. 1-Click Setup opened.`);
+      } else {
+        showNotification('✓ All 14 church cloud tables verified and healthy!');
+      }
+    } catch (err) {
+      console.error('[Schema Health Scan Error]:', err);
+      showNotification(`Schema Scan Error: ${err.message}`);
+    } finally {
+      setIsScanningHealth(false);
+    }
+  };
+
+  const handleAutoProvision = async () => {
+    const url = cloudConfig.supabaseUrl?.trim();
+    const token = managementToken?.trim();
+
+    if (!url) {
+      setProvisionError('Supabase Project URL is required.');
+      return;
+    }
+    if (!token) {
+      setProvisionError('Please enter your Supabase Personal Access Token (sbp_...).');
+      return;
+    }
+    if (!token.startsWith('sbp_')) {
+      setProvisionError("Token should begin with 'sbp_' (Supabase Personal Access Token).");
+      return;
+    }
+
+    setIsProvisioning(true);
+    setProvisionError('');
+    setProvisioningStep('Authenticating with Supabase Management API...');
+
+    try {
+      const result = await provisionChurchCloudSchema({
+        supabaseUrl: url,
+        managementToken: token,
+        onProgress: (step) => setProvisioningStep(step)
+      });
+
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to auto-provision schema.');
+      }
+
+      // STRICT SECURITY: Wipe token immediately from memory
+      setManagementToken('');
+
+      // Log security audit event
+      await logAuditEvent('CLOUD_AUTO_PROVISION_SUCCESS', {
+        projectUrl: url,
+        tablesProvisioned: REQUIRED_CHURCH_TABLES.length,
+        timestamp: new Date().toISOString()
+      });
+
+      showNotification('✓ Church Cloud Database successfully provisioned with all 14 tables and RPCs!');
+
+      // Re-scan schema health
+      setProvisioningStep('Re-verifying cloud schema tables...');
+      const recheck = await scanSupabaseSchemaHealth(url, cloudConfig.supabaseAnonKey?.trim());
+      setSchemaHealth(recheck);
+
+      // Trigger bidirectional sync
+      setProvisioningStep('Triggering initial cloud synchronization...');
+      try {
+        await executeBidirectionalSync();
+      } catch (syncErr) {
+        console.warn('Initial sync after provision had a warning:', syncErr);
+      }
+
+      setProvisioningStep('');
+    } catch (err) {
+      console.error('[Auto-Provision Error]:', err);
+      setProvisionError(err.message || 'Auto-provisioning failed.');
+      // Always wipe token on error as well for strict security
+      setManagementToken('');
+      await logAuditEvent('CLOUD_AUTO_PROVISION_FAILED', {
+        projectUrl: url,
+        error: err.message,
+        timestamp: new Date().toISOString()
+      });
+    } finally {
+      setIsProvisioning(false);
+      setManagementToken('');
+    }
+  };
+
+  const handleCopyMasterSQL = () => {
+    try {
+      navigator.clipboard.writeText(MASTER_CHURCH_SCHEMA_SQL);
+      showNotification('✓ Master Church Schema SQL copied to clipboard!');
+    } catch (e) {
+      showNotification('Failed to copy to clipboard.');
     }
   };
 
@@ -420,103 +546,280 @@ export default function AdvancedBackupCloudHub({ onTriggerSuccess }) {
         </div>
       )}
 
-      {/* Sub-Tab 1: Supabase Live Database */}
+      {/* Sub-Tab 1: Supabase Live Database & Cloud Auto-Provisioner */}
       {activeSubTab === 'supabase_cloud' && (
-        <form onSubmit={handleSaveSupabase} className="space-y-6 win11-card p-6 sm:p-8 rounded-3xl border border-white/[0.08] animate-in fade-in">
-          <div className="border-b border-white/10 pb-4 flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <Database className="text-cyan-400" size={18} />
-                Supabase Realtime Cloud Database (Active Primary Cluster)
-              </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Configure your active Supabase cluster credentials for instant member and finance synchronization across devices.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={isSyncingLive}
-                onClick={async () => {
-                  setIsSyncingLive(true);
-                  try {
-                    const res = await syncLocalVaultToCloud();
-                    if (res?.success) {
-                      showNotification('✓ லோக்கல் டேட்டா அனைத்தும் Supabase-ல் சின்க் செய்யப்பட்டது!');
-                    } else {
-                      showNotification(`சின்க் செய்வதில் பிழை: ${res?.error || res?.message || 'Unknown'}`);
-                    }
-                  } catch (err) {
-                    showNotification(`Sync Failed: ${err.message}`);
-                  } finally {
-                    setIsSyncingLive(false);
-                  }
-                }}
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-600/25 flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw size={14} className={isSyncingLive ? 'animate-spin' : ''} />
-                <span>{isSyncingLive ? 'சின்க் ஆகிறது...' : 'Sync to Cloud Now'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleTestConnection}
-                disabled={isTesting}
-                className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-bold rounded-xl border border-white/10 transition cursor-pointer disabled:opacity-50"
-              >
-                {isTesting ? 'சரிபார்க்கிறது...' : 'Test Connection'}
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 text-white text-xs font-bold rounded-xl shadow-lg shadow-cyan-500/20 cursor-pointer transition"
-              >
-                Save Supabase Settings
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="text-xs font-medium text-slate-300">Supabase Project URL *</label>
-              <input
-                type="text"
-                required
-                value={cloudConfig.supabaseUrl}
-                onChange={(e) => setCloudConfig({ ...cloudConfig, supabaseUrl: e.target.value })}
-                className="w-full bg-black/40 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white mt-1 font-mono focus:outline-none focus:border-cyan-400"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-slate-300">Supabase Anon / Service Key *</label>
-              <input
-                type="password"
-                required
-                value={cloudConfig.supabaseAnonKey}
-                onChange={(e) => setCloudConfig({ ...cloudConfig, supabaseAnonKey: e.target.value })}
-                className="w-full bg-black/40 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white mt-1 font-mono focus:outline-none focus:border-cyan-400"
-              />
-            </div>
-            <div className="md:col-span-2 flex items-center justify-between p-3.5 rounded-xl bg-black/30 border border-white/5">
+        <div className="space-y-6 animate-in fade-in">
+          <form onSubmit={handleSaveSupabase} className="space-y-6 win11-card p-6 sm:p-8 rounded-3xl border border-white/[0.08]">
+            <div className="border-b border-white/10 pb-4 flex items-center justify-between">
               <div>
-                <span className="text-xs font-bold text-white">Auto-Sync Database to Supabase Cluster</span>
-                <p className="text-[10px] text-slate-400">Instantly replicate local SQLite transactions to cloud in real-time</p>
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <Database className="text-cyan-400" size={18} />
+                  Supabase Realtime Cloud Database (Active Primary Cluster)
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Configure your active Supabase cluster credentials for instant member and finance synchronization across devices.
+                </p>
               </div>
-              <input
-                type="checkbox"
-                checked={cloudConfig.autoSyncSupabase}
-                onChange={(e) => setCloudConfig({ ...cloudConfig, autoSyncSupabase: e.target.checked })}
-                className="w-4 h-4 accent-cyan-400 cursor-pointer"
-              />
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isSyncingLive}
+                  onClick={async () => {
+                    setIsSyncingLive(true);
+                    try {
+                      const res = await syncLocalVaultToCloud();
+                      if (res?.success) {
+                        showNotification('✓ லோக்கல் டேட்டா அனைத்தும் Supabase-ல் சின்க் செய்யப்பட்டது!');
+                      } else {
+                        showNotification(`சின்க் செய்வதில் பிழை: ${res?.error || res?.message || 'Unknown'}`);
+                      }
+                    } catch (err) {
+                      showNotification(`Sync Failed: ${err.message}`);
+                    } finally {
+                      setIsSyncingLive(false);
+                    }
+                  }}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-600/25 flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw size={14} className={isSyncingLive ? 'animate-spin' : ''} />
+                  <span>{isSyncingLive ? 'சின்க் ஆகிறது...' : 'Sync to Cloud Now'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleTestConnection}
+                  disabled={isTesting}
+                  className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-bold rounded-xl border border-white/10 transition cursor-pointer disabled:opacity-50"
+                >
+                  {isTesting ? 'சரிபார்க்கிறது...' : 'Test Connection'}
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 text-white text-xs font-bold rounded-xl shadow-lg shadow-cyan-500/20 cursor-pointer transition"
+                >
+                  Save Supabase Settings
+                </button>
+              </div>
             </div>
-            {testStatus && (
-              <p
-                role="status"
-                className={`md:col-span-2 text-xs font-medium ${testStatus.success ? 'text-emerald-300' : 'text-rose-300'}`}
-              >
-                {testStatus.message}
-              </p>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-medium text-slate-300">Supabase Project URL *</label>
+                <input
+                  type="text"
+                  required
+                  value={cloudConfig.supabaseUrl}
+                  onChange={(e) => setCloudConfig({ ...cloudConfig, supabaseUrl: e.target.value })}
+                  className="w-full bg-black/40 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white mt-1 font-mono focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-slate-300">Supabase Anon / Service Key *</label>
+                <input
+                  type="password"
+                  required
+                  value={cloudConfig.supabaseAnonKey}
+                  onChange={(e) => setCloudConfig({ ...cloudConfig, supabaseAnonKey: e.target.value })}
+                  className="w-full bg-black/40 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white mt-1 font-mono focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+              <div className="md:col-span-2 flex items-center justify-between p-3.5 rounded-xl bg-black/30 border border-white/5">
+                <div>
+                  <span className="text-xs font-bold text-white">Auto-Sync Database to Supabase Cluster</span>
+                  <p className="text-[10px] text-slate-400">Instantly replicate local SQLite transactions to cloud in real-time</p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={cloudConfig.autoSyncSupabase}
+                  onChange={(e) => setCloudConfig({ ...cloudConfig, autoSyncSupabase: e.target.checked })}
+                  className="w-4 h-4 accent-cyan-400 cursor-pointer"
+                />
+              </div>
+              {testStatus && (
+                <p
+                  role="status"
+                  className={`md:col-span-2 text-xs font-medium ${testStatus.success ? 'text-emerald-300' : 'text-rose-300'}`}
+                >
+                  {testStatus.message}
+                </p>
+              )}
+            </div>
+          </form>
+
+          {/* 1-Click Church Cloud Auto-Provisioner & Schema Health Scanner */}
+          <div className="win11-card p-6 sm:p-8 rounded-3xl border border-white/[0.08] space-y-6">
+            <div className="border-b border-white/10 pb-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <Activity className="text-cyan-400" size={18} />
+                  <span>Cloud Database Schema & Health Verification</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Verify all 14 core church tables, indexes, RLS policies, and RPC prayer sync functions on the connected Supabase instance.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleScanSchema}
+                  disabled={isScanningHealth}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-bold rounded-xl border border-white/10 shadow-md flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw size={14} className={isScanningHealth ? 'animate-spin' : ''} />
+                  <span>{isScanningHealth ? 'Scanning Tables...' : 'Scan Cloud Schema'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowAutoProvisioner(prev => !prev)}
+                  className="px-4 py-2 bg-gradient-to-r from-amber-500/20 to-orange-500/20 hover:from-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold rounded-xl shadow-md flex items-center gap-2 transition cursor-pointer"
+                >
+                  <Sparkles size={14} className="text-amber-400" />
+                  <span>New Church 1-Click Setup</span>
+                  {showAutoProvisioner ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                </button>
+              </div>
+            </div>
+
+            {/* Schema Health Badge Strip */}
+            {schemaHealth && (
+              <div className={`p-4 rounded-2xl border transition-all ${
+                schemaHealth.healthy 
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200' 
+                  : 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+              }`}>
+                <div className="flex items-start gap-3">
+                  {schemaHealth.healthy ? (
+                    <CheckCircle className="text-emerald-400 shrink-0 mt-0.5" size={20} />
+                  ) : (
+                    <AlertTriangle className="text-amber-400 shrink-0 mt-0.5" size={20} />
+                  )}
+                  <div className="space-y-1.5 flex-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold uppercase tracking-wider">
+                        {schemaHealth.healthy ? '14/14 Tables Verified • Cloud Schema Healthy' : `Incomplete Instance Detected • ${schemaHealth.missingCount} Tables Missing`}
+                      </span>
+                      <span className="text-[11px] font-mono opacity-75">
+                        {schemaHealth.verifiedCount}/{REQUIRED_CHURCH_TABLES.length} Tables Active
+                      </span>
+                    </div>
+
+                    <p className="text-xs opacity-90 leading-relaxed">
+                      {schemaHealth.healthy
+                        ? 'All church data tables (members, finance, expenses, attendance, visitors, prayers, prayer_chain_slots, cottage_area_circuits, staff, branches, lease_vault, audit_logs, main_church, church_config) and RPC functions are operational.'
+                        : 'Your Supabase project is missing church tables. Run the 1-Click Auto-Provisioner below or copy the Master Church Schema SQL.'}
+                    </p>
+
+                    {schemaHealth.missingTables?.length > 0 && (
+                      <div className="pt-2">
+                        <span className="text-[10px] font-semibold text-amber-300 block mb-1.5">Missing Tables in Supabase:</span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {schemaHealth.missingTables.map(tbl => (
+                            <span key={tbl} className="px-2 py-0.5 bg-amber-950/60 border border-amber-500/40 rounded-md text-[10px] font-mono text-amber-300">
+                              {tbl}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Expandable 1-Click Church Cloud Auto-Provisioner Panel */}
+            {showAutoProvisioner && (
+              <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-b from-cyan-950/20 to-slate-900/60 border border-cyan-500/30 space-y-5 animate-in fade-in slide-in-from-top-2">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h4 className="text-xs font-bold text-cyan-300 flex items-center gap-2 uppercase tracking-wider">
+                      <Sparkles size={16} className="text-cyan-400" />
+                      1-Click Church Cloud Auto-Provisioner (Multi-Church Onboarding)
+                    </h4>
+                    <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                      Onboard an Assemblies of God (AG), Church of South India (CSI), or independent church instance. Automatically generates all 14 PostgreSQL tables, indexes, Row-Level Security (RLS) policies, and RPC sync functions without opening Supabase Studio.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Security Callout Banner */}
+                <div className="p-3 rounded-xl bg-cyan-900/20 border border-cyan-500/20 flex items-center gap-2.5 text-xs text-cyan-200">
+                  <Lock size={15} className="text-cyan-400 shrink-0" />
+                  <span className="text-[11px]">
+                    <strong>Strict Security:</strong> Your Personal Access Token is used one-time in-memory only and is never stored in localStorage, the local vault, or disk.
+                  </span>
+                </div>
+
+                <div className="space-y-3">
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-medium text-slate-300">
+                        Supabase Personal Access Token (PAT) *
+                      </label>
+                      <a
+                        href="https://supabase.com/dashboard/account/tokens"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[11px] text-cyan-400 hover:text-cyan-300 underline"
+                      >
+                        Generate Token in Supabase Dashboard ↗
+                      </a>
+                    </div>
+                    <div className="relative mt-1">
+                      <input
+                        type="password"
+                        placeholder="sbp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                        value={managementToken}
+                        onChange={(e) => setManagementToken(e.target.value)}
+                        disabled={isProvisioning}
+                        className="w-full bg-black/50 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-cyan-400 pr-10"
+                      />
+                      <KeyRound size={16} className="absolute right-3.5 top-3 text-slate-500" />
+                    </div>
+                    <p className="text-[10px] text-slate-400 mt-1">
+                      Target Project Ref: <code className="text-cyan-300 font-mono">{cloudConfig.supabaseUrl ? cloudConfig.supabaseUrl.replace(/https?:\/\/|\.supabase\.(co|in|net).*/g, '') : 'None'}</code>
+                    </p>
+                  </div>
+
+                  {provisioningStep && (
+                    <div className="p-3 bg-cyan-950/40 border border-cyan-500/30 rounded-xl flex items-center gap-2 text-xs text-cyan-300 animate-pulse">
+                      <RefreshCw size={14} className="animate-spin text-cyan-400 shrink-0" />
+                      <span>{provisioningStep}</span>
+                    </div>
+                  )}
+
+                  {provisionError && (
+                    <div className="p-3 bg-rose-950/40 border border-rose-500/30 rounded-xl flex items-center gap-2 text-xs text-rose-300">
+                      <AlertTriangle size={15} className="text-rose-400 shrink-0" />
+                      <span>{provisionError}</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={handleAutoProvision}
+                      disabled={isProvisioning || !cloudConfig.supabaseUrl || !managementToken}
+                      className="px-5 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 text-white text-xs font-bold rounded-xl shadow-lg shadow-cyan-500/25 flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
+                    >
+                      <Wrench size={15} className={isProvisioning ? 'animate-spin' : ''} />
+                      <span>{isProvisioning ? 'Provisioning Cloud Schema...' : 'Auto-Create All Church Tables (1-Click Setup)'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleCopyMasterSQL}
+                      className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl border border-white/10 flex items-center gap-2 transition cursor-pointer"
+                    >
+                      <Copy size={14} className="text-slate-400" />
+                      <span>Copy Master SQL</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
             )}
           </div>
-        </form>
+        </div>
       )}
 
       {/* Sub-Tab 2: Free Multi-Cloud Storage Vaults */}

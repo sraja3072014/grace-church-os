@@ -5,7 +5,7 @@ import {
   Receipt, MessageSquare, BarChart3, HeartHandshake, 
   CalendarDays, Radio, BookOpen, Settings, Search, Sparkles, X
 } from 'lucide-react';
-import { isPersonalGivingRole } from '../../config/navigationConfig';
+import { canAccessModule } from '../../utils/accessControl';
 import { useTranslation } from '../../context/LanguageContext';
 
 export default function TaskbarDock({ activeTab, setActiveTab, session }) {
@@ -19,8 +19,8 @@ export default function TaskbarDock({ activeTab, setActiveTab, session }) {
     { id: 'members', label: t('nav.members'), desc: 'Family & Soul Directory', icon: Users, pinned: true },
     {
       id: 'finance',
-      label: isPersonalGivingRole(session?.role) ? t('nav.myGiving') : t('nav.finance'),
-      desc: isPersonalGivingRole(session?.role) ? 'Personal contributions & receipts' : 'Tithe Counter & Tax Receipts',
+      label: t('nav.finance'),
+      desc: 'Tithe Counter & Tax Receipts',
       icon: Receipt,
       pinned: true
     },
@@ -32,9 +32,10 @@ export default function TaskbarDock({ activeTab, setActiveTab, session }) {
     { id: 'settings', label: t('nav.settings'), desc: 'Theme, Language & System Setup', icon: Settings, pinned: true },
   ];
 
-  const pinnedApps = allModules.filter((app) => app.pinned);
+  const permittedModules = allModules.filter((app) => app.id === 'dashboard' || canAccessModule(session?.role, app.id));
+  const pinnedApps = permittedModules.filter((app) => app.pinned);
   const normalizedSearchQuery = searchQuery.toLowerCase();
-  const filteredApps = allModules.filter((app) =>
+  const filteredApps = permittedModules.filter((app) =>
     app.label.toLowerCase().includes(normalizedSearchQuery) ||
     app.desc.toLowerCase().includes(normalizedSearchQuery)
   );

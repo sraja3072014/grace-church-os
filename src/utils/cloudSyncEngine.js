@@ -307,10 +307,178 @@ function restoreLocalRecord(row) {
 }
 
 // ────────────────────────────────────────────────────────────────────────────
+// reconstructFamiliesFromCloudRows()
+// Reconstructs nested family hierarchy from flat public.members rows.
+// Groups by family_id and maps HEAD + sub-members into a canonical family object.
+// ────────────────────────────────────────────────────────────────────────────
+export function reconstructFamiliesFromCloudRows(cloudRows, existingLocalFamilies = []) {
+  if (!Array.isArray(cloudRows) || cloudRows.length === 0) {
+    return Array.isArray(existingLocalFamilies) ? existingLocalFamilies : [];
+  }
+
+  // 1. Group cloud rows by family_id
+  const familyGroups = new Map();
+  for (const row of cloudRows) {
+    if (!row) continue;
+    const familyId = String(
+      row.family_id ||
+      row.raw_payload?.familyId ||
+      row.raw_payload?.family_id ||
+      row.familyId ||
+      row.id ||
+      ''
+    ).trim();
+    if (!familyId) continue;
+
+    if (!familyGroups.has(familyId)) {
+      familyGroups.set(familyId, []);
+    }
+    familyGroups.get(familyId).push(row);
+  }
+
+  // 2. Build local map from existingLocalFamilies for merging and preserving local-only families
+  const familyMap = new Map();
+  (Array.isArray(existingLocalFamilies) ? existingLocalFamilies : []).forEach((fam) => {
+    const fid = String(fam?.familyId || fam?.family_id || fam?.id || '').trim();
+    if (fid) {
+      familyMap.set(fid, { ...fam, familyId: fid, id: fid });
+    }
+  });
+
+  // 3. Reconstruct each family group from cloud
+  for (const [familyId, rows] of familyGroups.entries()) {
+    // Identify head row: household_role === 'HEAD' or id ends with '-H', fallback to first row
+    let headRow = rows.find(
+      (r) =>
+        String(r.household_role || '').toUpperCase() === 'HEAD' ||
+        String(r.id || '').endsWith('-H')
+    );
+    if (!headRow) {
+      headRow = rows[0];
+    }
+
+    const headPayload = (headRow.raw_payload && typeof headRow.raw_payload === 'object') ? headRow.raw_payload : {};
+    const headMember = {
+      ...headPayload,
+      id: headRow.id,
+      memberId: headRow.id,
+      houseId: headRow.house_id || headRow.id,
+      name: headRow.name || headPayload.name || 'Family Head',
+      roleInFamily: 'Head',
+      gender: headRow.gender || headPayload.gender || 'Male',
+      dob: headRow.date_of_birth || headPayload.dob || '',
+      age: headRow.age ?? headPayload.age ?? '',
+      bloodGroup: headRow.blood_group || headPayload.bloodGroup || '',
+      phone: headRow.phone || headPayload.phone || '',
+      email: headRow.email || headPayload.email || '',
+      isBaptized: headRow.is_baptized !== undefined ? Boolean(headRow.is_baptized) : Boolean(headPayload.isBaptized),
+      baptismDate: headRow.baptism_date || headPayload.baptismDate || '',
+      isAnointed: headRow.is_anointed !== undefined ? Boolean(headRow.is_anointed) : Boolean(headPayload.isAnointed),
+      holySpiritBaptismDate: headRow.holy_spirit_baptism_date || headPayload.holySpiritBaptismDate || '',
+      weddingAnniversary: headRow.wedding_anniversary || headPayload.weddingAnniversary || '',
+      ministryTalents: Array.isArray(headRow.ministry_talents)
+        ? headRow.ministry_talents
+        : (Array.isArray(headPayload.ministryTalents) ? headPayload.ministryTalents : [])
+    };
+
+    // Reconstruct sub-members array from all remaining non-head rows
+    const nonHeadRows = rows.filter((r) => r !== headRow);
+    const subMembers = nonHeadRows.map((r) => {
+      const subPayload = (r.raw_payload && typeof r.raw_payload === 'object') ? r.raw_payload : {};
+      const subRole = r.household_role || subPayload.roleInFamily || subPayload.household_role || 'Member';
+      return {
+        ...subPayload,
+        id: r.id,
+        memberId: r.id,
+        houseId: r.house_id || r.id,
+        name: r.name || subPayload.name || 'Member',
+        roleInFamily: subRole,
+        gender: r.gender || subPayload.gender || (subRole.toLowerCase().includes('wife') ? 'Female' : 'Male'),
+        dob: r.date_of_birth || subPayload.dob || '',
+        age: r.age ?? subPayload.age ?? '',
+        bloodGroup: r.blood_group || subPayload.bloodGroup || '',
+        phone: r.phone || subPayload.phone || '',
+        email: r.email || subPayload.email || '',
+        isBaptized: r.is_baptized !== undefined ? Boolean(r.is_baptized) : Boolean(subPayload.isBaptized),
+        baptismDate: r.baptism_date || subPayload.baptismDate || '',
+        isAnointed: r.is_anointed !== undefined ? Boolean(r.is_anointed) : Boolean(subPayload.isAnointed),
+        holySpiritBaptismDate: r.holy_spirit_baptism_date || subPayload.holySpiritBaptismDate || '',
+        weddingAnniversary: r.wedding_anniversary || subPayload.weddingAnniversary || '',
+        ministryTalents: Array.isArray(r.ministry_talents)
+          ? r.ministry_talents
+          : (Array.isArray(subPayload.ministryTalents) ? subPayload.ministryTalents : [])
+      };
+    });
+
+    const existing = familyMap.get(familyId) || {};
+    const familyName = headRow.family_name || existing.familyName || `${headMember.name} Household`;
+    const campus = headRow.campus || existing.campus || 'Headquarters';
+    const area = headRow.area || existing.area || '';
+    const address = headRow.address || existing.address || '';
+    const latitude = headRow.latitude ?? existing.latitude ?? null;
+    const longitude = headRow.longitude ?? existing.longitude ?? null;
+    const gpsCoordinates = headRow.gps_coordinates || existing.gps_coordinates || '';
+    const mapsUrl = headRow.maps_url || existing.maps_url || '';
+    const updatedAt = headRow.updated_at || existing.updated_at || new Date().toISOString();
+
+    familyMap.set(familyId, {
+      ...existing,
+      id: familyId,
+      familyId,
+      familyName,
+      campus,
+      area,
+      address,
+      latitude,
+      longitude,
+      gps_coordinates: gpsCoordinates,
+      maps_url: mapsUrl,
+      headMember,
+      members: subMembers,
+      updated_at: updatedAt
+    });
+  }
+
+  return Array.from(familyMap.values());
+}
+
+// ────────────────────────────────────────────────────────────────────────────
 // syncModuleBidirectional()
 // Core engine: Pull → LWW Merge → Save Locally + Push Delta to cloud
 // ────────────────────────────────────────────────────────────────────────────
 export async function syncModuleBidirectional(supabase, moduleKey, table, onConflictCol = 'id') {
+  // ── SPECIAL HANDLING: members module (flattened cloud rows -> unified family units) ──
+  if (moduleKey === 'members') {
+    const { data: cloudRows, error: pullErr } = await supabase
+      .from('members')
+      .select('*')
+      .order('updated_at', { ascending: false });
+
+    if (pullErr) {
+      console.warn('[CloudSync] Pull error for members:', pullErr.message);
+    }
+
+    let localFamilies = await getVaultData('members', []);
+    if (!Array.isArray(localFamilies)) localFamilies = [];
+
+    // Reconstruct families from cloud rows merged with existing local families
+    const reconstructedFamilies = reconstructFamiliesFromCloudRows(cloudRows || [], localFamilies);
+
+    // Save properly unified families locally
+    await setVaultData('members', reconstructedFamilies, false);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('app_members_family_database', JSON.stringify(reconstructedFamilies));
+    }
+
+    // Push local families to cloud (flattening via syncMembers)
+    await syncMembers(supabase, reconstructedFamilies);
+
+    console.log(`[CloudSync] ✓ Members synchronized: ${reconstructedFamilies.length} families reconstructed.`);
+    return {
+      pulled: cloudRows ? cloudRows.length : 0,
+      pushed: reconstructedFamilies.length
+    };
+  }
   // ── 1. Fetch cloud records ──────────────────────────────────
   const { data: cloudRows, error: pullErr } = await supabase
     .from(table)
